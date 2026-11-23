@@ -60,6 +60,21 @@ function seleniumApp(string $repo, string $runtime, string $db) {
                 return $questions;
             }
         });
+        // Fake Gemini evaluation: a fixed suggested score and feedback, no network call.
+        app()->bind(App\Services\GeminiEvaluationService::class, fn () => new class extends App\Services\GeminiEvaluationService {
+            public function evaluate(string $submissionType, string $assignmentTitle, string $assignmentDescription, string $studentAnswer, ?string $evaluationCriteria, int $maxScore, ?string $codeLanguage = null): array
+            {
+                return [
+                    'score' => min(85, $maxScore),
+                    'feedback' => 'Fake Gemini feedback (Selenium test double).',
+                    'strengths' => ['Clear explanation of the idea'],
+                    'improvements' => ['Add one more example'],
+                    'criteria_analysis' => 'The answer meets the evaluation criteria.',
+                    'code_quality' => '',
+                    'efficiency' => '',
+                ];
+            }
+        });
         // Fake every other outbound HTTP call (Gemini quiz generation, PayMongo, ...).
         Illuminate\Support\Facades\Http::fake(['*' => Illuminate\Support\Facades\Http::response(['error' => ['message' => 'Fake external service (Selenium test)']], 503)]);
         Illuminate\Support\Facades\Http::preventStrayRequests();
@@ -281,6 +296,17 @@ $textLesson($intAi, 'Lists and Dictionaries', 1, true, '<p>A list keeps values i
 $intAiQuiz = $quizLesson($intAi, 'Quiz: Data Basics', 2);
 $activityF = $activity;
 
+/* Unit tests: assignments in course A (submitting, grading, AI evaluation) and a student for the activity cases. */
+$assignA = Assignment::create(['course_id' => $a->id, 'title' => 'Essay: Why Use Functions?', 'description' => 'Explain in a short paragraph why programmers use functions.', 'submission_type' => 'essay', 'answer_format' => 'either', 'max_score' => 100, 'is_published' => true, 'ai_evaluation_enabled' => false]);
+Submission::create(['assignment_id' => $assignA->id, 'student_id' => $users['stu_complete']->id, 'answer_text' => 'Functions let me reuse code.', 'score' => 90, 'feedback' => 'Well explained.', 'status' => 'graded', 'submitted_at' => now()->subDays(2)]);
+$assignAi = Assignment::create(['course_id' => $a->id, 'title' => 'Explain Loops', 'description' => 'Explain what a loop is and give one example.', 'submission_type' => 'essay', 'answer_format' => 'either', 'evaluation_criteria' => 'Explains what a loop is and gives a correct example.', 'max_score' => 100, 'is_published' => true, 'ai_evaluation_enabled' => true]);
+$aiSubs = [];
+foreach (['stu_take' => 'ai_take', 'stu_full' => 'ai_full', 'stu_pass75' => 'ai_pass75', 'stu_points' => 'ai_points'] as $s => $key) {
+    $aiSubs[$key] = Submission::create(['assignment_id' => $assignAi->id, 'student_id' => $users[$s]->id, 'answer_text' => 'A loop repeats steps, for example: for i in range(3): print(i)', 'status' => 'submitted', 'ai_evaluation_status' => 'not_requested', 'submitted_at' => now()->subDay()])->id;
+}
+$makeUser('stu_act', 'Zara Castillo', 'student', $dept);
+Enrollment::create(['student_id' => $users['stu_act']->id, 'course_id' => $p->id, 'status' => 'active', 'enrolled_at' => now(), 'progress_percentage' => 0]);
+
 /* Reviews on course A. */
 $review = CourseReview::create(['course_id' => $a->id, 'student_id' => $users['stu_reviewer']->id, 'rating' => 2, 'comment' => 'Visit my site for free answers!!!']);
 $freshReview = CourseReview::create(['course_id' => $a->id, 'student_id' => $users['stu_lesson']->id, 'rating' => 3, 'comment' => 'Good start, but I need more examples.']);
@@ -303,6 +329,8 @@ $fixtures = [
     'removal' => ['rm2' => $rm2->id, 'rm3' => $rm3->id, 'rm4' => $rm4->id],
     'recommendations' => ['old' => $oldRec->id],
     'activities' => ['p' => $activityP->id, 'f' => $activityF->id],
+    'assignments' => ['a' => $assignA->id, 'ai' => $assignAi->id],
+    'submissions' => $aiSubs,
 ];
 file_put_contents($runtime.'/fixtures.json', json_encode($fixtures, JSON_PRETTY_PRINT));
 echo json_encode($fixtures);
