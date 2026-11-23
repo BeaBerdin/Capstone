@@ -806,10 +806,13 @@ def test_case_065_certificate_refused_while_activity_ungraded(driver, wait, snap
 
 
 def test_case_066_certificate_refused_before_course_completion(driver, wait, snap):
-    login(driver, wait, "edp")
-    issue_certificate(driver, wait, "Quin Salazar", "PW-2026-0004")
-    assert shows(driver, wait, "A certificate is only available after the course has been completed.")
-    snap("browser-result")
+    login(driver, wait, "dean")
+    driver.get(url("/certificates/create"))
+    students = Select(driver.find_element(By.NAME, "student_id"))
+    names = [o.text.strip() for o in students.options]
+    assert "Nina Pascual" in names, "students who completed the course are offered"
+    assert "Quin Salazar" not in names, "a student who has not completed the course is not offered"
+    snap("browser-result", driver.find_element(By.NAME, "student_id"))
 
 
 def test_case_067_student_cannot_manage_certificates(driver, wait, snap):
@@ -989,7 +992,7 @@ def test_case_085_duplicate_enrollment_refused(driver, wait, snap):
     text = page_text(driver)
     snap("browser-result")
     assert "Server Error" not in text and "500" not in driver.title, "the server failed instead of refusing the duplicate"
-    assert "already" in text.lower()
+    assert "This student is already enrolled in this course." in text
 
 
 def test_case_086_dean_cancels_enrollment(driver, wait, snap):
