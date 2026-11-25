@@ -39,7 +39,14 @@ test('reassignment persists and replaces old department course access on the nex
     $this->actingAs($admin)->get(route('courses.edit', $oldCourse))->assertOk();
     $this->get(route('courses.edit', $newCourse))->assertForbidden();
 
+    // One department per user: a direct move is refused; remove first, then assign.
     $this->actingAs($edp)->get(route('departments.assign'))->assertOk()->assertSee($admin->email);
+    $this->post(route('departments.assign.store'), [
+        'user_id' => $admin->id, 'department_id' => $new->id,
+    ])->assertSessionHas('error');
+    expect((int) $admin->fresh()->department_id)->toBe($old->id);
+    $this->delete(route('departments.users.remove', [$old, $admin]))
+        ->assertRedirect(route('departments.users', $old));
     $this->post(route('departments.assign.store'), [
         'user_id' => $admin->id, 'department_id' => $new->id,
     ])->assertSessionHasNoErrors()->assertRedirect(route('departments.assign'));

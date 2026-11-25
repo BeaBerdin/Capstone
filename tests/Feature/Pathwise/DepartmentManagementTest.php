@@ -64,7 +64,7 @@ test('a department with assigned users cannot be deleted', function () {
 
     $this->actingAs(pathwiseUser('super_admin'))
         ->delete(route('departments.destroy', $department))
-        ->assertSessionHas('error', 'Cannot delete this department because users are assigned to it.');
+        ->assertSessionHas('error', 'Cannot delete this department because 1 user(s) are assigned to it. Remove them first using View users.');
 
     expect(Department::find($department->id))->not->toBeNull();
 });
