@@ -376,3 +376,227 @@ test('student quiz access rechecks the publication state after route binding', f
     $response->assertForbidden();
     expect($changed)->toBeTrue()->and(QuizResult::count())->toBe(0);
 })->with(['take', 'submit']);
+
+/*
+| Add Question button (below the Add a Question form). It saves through the
+| same Save Changes action, but the new question is required.
+*/
+
+test('the Add a Question form has its own Add Question button after Save Changes', function () {
+    $teacher = pathwiseApprovedTeacher();
+    $lesson = quizLessonFor($teacher);
+    $this->actingAs($teacher);
+
+    $view = $this->get(route('teacher.quiz.builder', $lesson))->assertOk()
+        ->assertSee('Complete the question, then click Add Question or Save Changes.');
+    $document = new DOMDocument();
+    $document->loadHTML($view->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+    $buttons = (new DOMXPath($document))->query('//button[@form="quiz-edit-form" and @name="intent"]');
+    $values = array_map(fn ($button) => $button->getAttribute('value'), iterator_to_array($buttons));
+
+    expect($values[0])->toBe('save')
+        ->and($values)->toContain('add_question')
+        ->and(trim($buttons->item(array_search('add_question', $values, true))->textContent))->toBe('Add Question');
+});
+
+test('Add Question saves the new question, lists it and clears the form', function () {
+    $teacher = pathwiseApprovedTeacher();
+    $lesson = quizLessonFor($teacher);
+    $quiz = savedQuizFor($lesson);
+    $first = $quiz->questions()->create(validQuestion(['question' => 'First question?']));
+    $this->actingAs($teacher);
+
+    $this->post(route('teacher.quiz.save', $lesson), quizBuilderSettings($this, $lesson, [
+        'intent' => 'add_question',
+        'questions' => [$first->id => validQuestion(['question' => 'First question?'])],
+        'new_question' => validQuestion(['question' => 'Which tag creates a hyperlink?', 'option_b' => '<a>']),
+    ]))
+        ->assertRedirect(route('teacher.quiz.builder', $lesson).'#add-question-actions')
+        ->assertSessionHas('question_added', 'Question added.')
+        ->assertSessionHas('quiz_saved', true)
+        ->assertSessionMissing('success');
+
+    expect($quiz->questions()->count())->toBe(2)
+        ->and($quiz->questions()->latest('id')->first()->question)->toBe('Which tag creates a hyperlink?')
+        ->and((bool) $quiz->fresh()->is_published)->toBeTrue(); // publication is unchanged
+
+    $page = $this->get(route('teacher.quiz.builder', $lesson))->assertOk()
+        ->assertSee('Question added.')->assertSee('Which tag creates a hyperlink?');
+    $document = new DOMDocument();
+    $document->loadHTML($page->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+    $dom = new DOMXPath($document);
+    expect($dom->query('//textarea[starts-with(@name, "questions[")]')->length)->toBe(2)
+        ->and(trim($dom->query('//textarea[@name="new_question[question]"]')->item(0)->textContent))->toBe('')
+        ->and($dom->query('//input[@name="new_question[option_a]"]')->item(0)->getAttribute('value'))->toBe('')
+        // the form is closed again, with "+ Add Question" to reopen it
+        ->and($dom->query('//section[@id="new-question-form" and @hidden]')->length)->toBe(1)
+        ->and($dom->query('//button[@data-add-question-open and not(@hidden)]')->length)->toBe(1);
+});
+
+/*
+| Validation errors are checked on the page the redirect leads to (as in the
+| browser). Session assertions between two requests empty the error bag when
+| sessions use JSON serialization, so these tests follow the redirect instead.
+*/
+function saveQuizFollowingRedirects($test, Lesson $lesson, array $overrides)
+{
+    // Load the builder (for the revision) first: followingRedirects() applies to the next request only.
+    $data = quizBuilderSettings($test, $lesson, $overrides);
+
+    return $test->from(route('teacher.quiz.builder', $lesson))->followingRedirects()
+        ->post(route('teacher.quiz.save', $lesson), $data);
+}
+
+function builderDom($response): DOMXPath
+{
+    $document = new DOMDocument();
+    $document->loadHTML($response->assertOk()->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+
+    return new DOMXPath($document);
+}
+
+test('Add Question requires the question, options A and B, the correct answer and points, shown inline', function () {
+    $teacher = pathwiseApprovedTeacher();
+    $lesson = quizLessonFor($teacher);
+    $quiz = savedQuizFor($lesson);
+    $this->actingAs($teacher);
+    $builder = route('teacher.quiz.builder', $lesson);
+
+    $page = saveQuizFollowingRedirects($this, $lesson, [
+        'intent' => 'add_question',
+        'title' => 'Changed title',
+        'new_question' => ['question' => '', 'option_a' => '', 'option_b' => '', 'option_c' => '',
+            'option_d' => '', 'correct_answer' => '', 'points' => ''],
+    ]);
+    $dom = builderDom($page);
+    $inline = fn (string $field) => trim($dom->query('//*[@id="new-question-'.$field.'-error"]')->item(0)?->textContent ?? '');
+
+    expect($dom->query('//section[@id="new-question-form" and @data-add-question-errors and not(@hidden)]')->length)->toBe(1)
+        ->and($dom->query('//*[@name="new_question[question]" and @aria-invalid="true"]')->length)->toBe(1)
+        ->and($inline('question'))->toBe('Enter the question.')
+        ->and($inline('option-a'))->toBe('Enter option A.')
+        ->and($inline('option-b'))->toBe('Enter option B.')
+        ->and($inline('correct-answer'))->toBe('Choose the correct answer.')
+        ->and($inline('points'))->toBe('Enter the points for this question.')
+        ->and($quiz->questions()->count())->toBe(0)
+        ->and($quiz->fresh()->title)->toBe('Web Basics Quiz'); // nothing saved
+});
+
+test('Add Question refuses a correct answer whose option is empty, inline', function () {
+    $teacher = pathwiseApprovedTeacher();
+    $lesson = quizLessonFor($teacher);
+    $quiz = savedQuizFor($lesson);
+    $this->actingAs($teacher);
+    $builder = route('teacher.quiz.builder', $lesson);
+
+    $dom = builderDom(saveQuizFollowingRedirects($this, $lesson, [
+        'intent' => 'add_question',
+        'new_question' => validQuestion(['option_c' => '', 'correct_answer' => 'C']),
+    ]));
+
+    expect(trim($dom->query('//*[@id="new-question-correct-answer-error"]')->item(0)?->textContent ?? ''))
+        ->toBe('Fill in option C for the selected correct answer.')
+        ->and($quiz->questions()->count())->toBe(0);
+});
+
+test('Save Changes behaves as before: optional new question, errors only in the summary', function () {
+    $teacher = pathwiseApprovedTeacher();
+    $lesson = quizLessonFor($teacher);
+    $quiz = savedQuizFor($lesson);
+    $quiz->update(['is_published' => false]);
+    $this->actingAs($teacher);
+    $builder = route('teacher.quiz.builder', $lesson);
+
+    // An empty Add a Question form is ignored by Save Changes.
+    $this->post(route('teacher.quiz.save', $lesson), quizBuilderSettings($this, $lesson, [
+        'intent' => 'save',
+        'new_question' => ['question' => '', 'option_a' => '', 'option_b' => '', 'correct_answer' => '', 'points' => '1'],
+    ]))->assertRedirect($builder)->assertSessionHasNoErrors()->assertSessionMissing('question_added');
+    expect($quiz->questions()->count())->toBe(0);
+
+    // Case-008: the same validation message as before, not shown inline.
+    $page = saveQuizFollowingRedirects($this, $lesson, [
+        'intent' => 'save',
+        'new_question' => validQuestion(['option_c' => '', 'option_d' => '', 'correct_answer' => 'C']),
+    ]);
+    $page->assertSee('Fill in option C for the selected correct answer.');
+    $dom = builderDom($page);
+    expect($dom->query('//*[@data-add-question-errors]')->length)->toBe(0)
+        ->and($dom->query('//*[@id="new-question-correct-answer-error"]')->length)->toBe(0)
+        ->and($quiz->questions()->count())->toBe(0);
+
+    // Save Changes still adds a filled-in question (Case-006).
+    $this->post(route('teacher.quiz.save', $lesson), quizBuilderSettings($this, $lesson, [
+        'intent' => 'save',
+        'new_question' => validQuestion(['question' => 'Which tag creates a hyperlink?']),
+    ]))->assertRedirect($builder)->assertSessionHas('quiz_saved', true)->assertSessionMissing('question_added');
+    expect($quiz->questions()->sole()->question)->toBe('Which tag creates a hyperlink?');
+});
+
+test('the Add a Question form is open for a quiz without questions and closed behind "+ Add Question" otherwise', function () {
+    $teacher = pathwiseApprovedTeacher();
+    $lesson = quizLessonFor($teacher);
+    $this->actingAs($teacher);
+    $dom = function () use ($lesson) {
+        $document = new DOMDocument();
+        $document->loadHTML($this->get(route('teacher.quiz.builder', $lesson))->assertOk()->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+
+        return new DOMXPath($document);
+    };
+
+    // No quiz yet, then a saved quiz with no questions: open by default.
+    foreach ([null, savedQuizFor($lesson)] as $quiz) {
+        $page = $dom();
+        expect($page->query('//section[@id="new-question-form" and not(@hidden)]')->length)->toBe(1)
+            ->and($page->query('//button[@data-add-question-open and @hidden]')->length)->toBe(1)
+            ->and($page->query('//section[@id="new-question-form"]//button[@data-add-question-cancel]')->length)->toBe(1)
+            ->and(trim($page->query('//section[@id="new-question-form"]//button[@value="add_question"]')->item(0)->textContent))->toBe('Add Question');
+    }
+
+    // With a question: closed, and "+ Add Question" is shown.
+    $quiz->questions()->create(validQuestion());
+    $page = $dom();
+    expect($page->query('//section[@id="new-question-form" and @hidden]')->length)->toBe(1)
+        ->and(trim($page->query('//button[@data-add-question-open and not(@hidden)]')->item(0)->textContent))->toBe('+ Add Question');
+});
+
+test('Save Changes with the Add a Question form empty or hidden creates no blank question', function () {
+    $teacher = pathwiseApprovedTeacher();
+    $lesson = quizLessonFor($teacher);
+    $quiz = savedQuizFor($lesson);
+    $first = $quiz->questions()->create(validQuestion());
+    $this->actingAs($teacher);
+    $existing = ['questions' => [$first->id => validQuestion()]];
+
+    // Hidden form: its fields are disabled, so nothing named new_question is sent.
+    $this->post(route('teacher.quiz.save', $lesson), quizBuilderSettings($this, $lesson, $existing + ['intent' => 'save']))
+        ->assertSessionHasNoErrors()->assertSessionHas('quiz_saved', true);
+    // Open but empty (default points 1).
+    $this->post(route('teacher.quiz.save', $lesson), quizBuilderSettings($this, $lesson, $existing + [
+        'intent' => 'save',
+        'new_question' => ['question' => '', 'option_a' => '', 'option_b' => '', 'option_c' => '',
+            'option_d' => '', 'correct_answer' => '', 'points' => '1'],
+    ]))->assertSessionHasNoErrors();
+
+    expect($quiz->questions()->count())->toBe(1);
+});
+
+test('the Add a Question form stays open with the typed input after a validation error', function () {
+    $teacher = pathwiseApprovedTeacher();
+    $lesson = quizLessonFor($teacher);
+    $quiz = savedQuizFor($lesson);
+    $first = $quiz->questions()->create(validQuestion());
+    $this->actingAs($teacher);
+    $builder = route('teacher.quiz.builder', $lesson);
+
+    $dom = builderDom(saveQuizFollowingRedirects($this, $lesson, [
+        'intent' => 'add_question',
+        'questions' => [$first->id => validQuestion()],
+        'new_question' => ['question' => 'Half-written question?', 'option_a' => 'yes', 'option_b' => '',
+            'correct_answer' => '', 'points' => '1'],
+    ]));
+    expect($dom->query('//section[@id="new-question-form" and not(@hidden)]')->length)->toBe(1)
+        ->and(trim($dom->query('//textarea[@name="new_question[question]"]')->item(0)->textContent))->toBe('Half-written question?')
+        ->and(trim($dom->query('//*[@id="new-question-option-b-error"]')->item(0)->textContent))->toBe('Enter option B.')
+        ->and($quiz->questions()->count())->toBe(1);
+});
