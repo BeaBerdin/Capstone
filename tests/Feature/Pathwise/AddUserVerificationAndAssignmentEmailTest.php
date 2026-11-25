@@ -191,3 +191,51 @@ describe('department assignment email', function () {
         expect($admin->fresh()->department_id)->toBe($this->computing->id);
     });
 });
+
+describe('Add User with a department', function () {
+    beforeEach(function () {
+        config(['mail.default' => 'smtp']);
+        $this->computing = Department::create(['name' => 'College of Computer Studies', 'code' => 'CCS']);
+    });
+
+    test('an Administrator created with a department gets the assignment email once', function () {
+        Notification::fake();
+
+        addUserAs($this->edp, 'admin', 'new.dean@school.edu.ph', ['department_id' => $this->computing->id])
+            ->assertRedirect(route('users.index'))
+            ->assertSessionHasNoErrors();
+
+        $admin = User::where('email', 'new.dean@school.edu.ph')->firstOrFail();
+
+        expect($admin->department_id)->toBe($this->computing->id);
+        Notification::assertSentToTimes($admin, DepartmentAdministratorAssigned::class, 1);
+        Notification::assertSentTo($admin, DepartmentAdministratorAssigned::class, fn ($n, array $channels) => $channels === [SafeMailChannel::class]
+            && $n->message() === 'You have been assigned as the Administrator of College of Computer Studies on PathWise.');
+    });
+
+    test('an Administrator created without a department gets no email', function () {
+        Notification::fake();
+
+        addUserAs($this->edp, 'admin', 'new.dean@school.edu.ph')->assertSessionHasNoErrors();
+
+        Notification::assertNotSentTo(User::where('email', 'new.dean@school.edu.ph')->firstOrFail(), DepartmentAdministratorAssigned::class);
+    });
+
+    test('a Teacher or Student created with a department gets no assignment email', function (string $role) {
+        Notification::fake();
+
+        addUserAs($this->edp, $role, 'new.'.$role.'@school.edu.ph', ['department_id' => $this->computing->id])->assertSessionHasNoErrors();
+
+        Notification::assertNotSentTo(User::where('email', 'new.'.$role.'@school.edu.ph')->firstOrFail(), DepartmentAdministratorAssigned::class);
+    })->with(['teacher', 'student']);
+
+    test('a failed email does not stop the account from being created', function () {
+        config(['mail.mailers.smtp.host' => '127.0.0.1', 'mail.mailers.smtp.port' => 1, 'mail.mailers.smtp.timeout' => 1]);
+
+        addUserAs($this->edp, 'admin', 'new.dean@school.edu.ph', ['department_id' => $this->computing->id])
+            ->assertRedirect(route('users.index'))
+            ->assertSessionHas('success');
+
+        expect(User::where('email', 'new.dean@school.edu.ph')->firstOrFail()->department_id)->toBe($this->computing->id);
+    });
+});

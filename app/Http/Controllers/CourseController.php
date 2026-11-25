@@ -21,7 +21,9 @@ use App\Support\EdpNotificationRecipients;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
+use Throwable;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
@@ -999,13 +1001,30 @@ class CourseController extends Controller
             $toSuperAdmin,
         );
 
+        // Like the Study Load notifications: a notification that cannot be
+        // saved is logged and never undoes or interrupts the submission.
         foreach ($reviewers as $reviewer) {
-            $reviewer->notify($notification());
+            try {
+                $reviewer->notify($notification());
+            } catch (Throwable $e) {
+                Log::warning('PATHWISE could not notify a reviewer about a submitted course.', [
+                    'course_id' => $course->id,
+                    'reviewer_id' => $reviewer->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
 
         // Super Admin fallback with an EDP mailbox: one email to the mailbox.
         if ($toSuperAdmin && EdpNotificationRecipients::hasConfigured()) {
-            Notification::route('mail', EdpNotificationRecipients::configured())->notify($notification());
+            try {
+                Notification::route('mail', EdpNotificationRecipients::configured())->notify($notification());
+            } catch (Throwable $e) {
+                Log::warning('PATHWISE could not email the EDP mailbox about a submitted course.', [
+                    'course_id' => $course->id,
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
     }
 

@@ -263,3 +263,25 @@ test('approving and returning a course still notify only the teacher', function 
         ->and($this->dean->fresh()->notifications()->count())->toBe($deanCount)
         ->and($this->teacher->fresh()->notifications()->where('data->status', 'published')->count())->toBe(1);
 });
+
+test('if the bell notification cannot be saved, it is logged and the teacher still sees the normal success message', function () {
+    Illuminate\Support\Facades\Log::spy();
+    Illuminate\Notifications\DatabaseNotification::creating(function () {
+        throw new RuntimeException('notifications table unavailable');
+    });
+    $course = submittableCourse($this->teacher);
+
+    $this->actingAs($this->teacher)
+        ->post(route('teacher.courses.submit', $course))
+        ->assertRedirect(route('teacher.my-courses'))
+        ->assertSessionHas('success', 'Course submitted for approval successfully.')
+        ->assertSessionMissing('error');
+
+    expect($course->fresh()->status)->toBe('pending');
+    Illuminate\Support\Facades\Log::shouldHaveReceived('warning')
+        ->withArgs(fn (string $message, array $context) => $message === 'PATHWISE could not notify a reviewer about a submitted course.'
+            && $context['course_id'] === $course->id
+            && $context['reviewer_id'] === $this->dean->id
+            && str_contains($context['error'], 'notifications table unavailable'))
+        ->once();
+});

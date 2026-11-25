@@ -10,6 +10,7 @@ use App\Models\Department;
 use App\Models\Role;
 use App\Models\StudentApplication;
 use App\Models\User;
+use App\Notifications\DepartmentAdministratorAssigned;
 use App\Support\StudyLoads;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -157,6 +158,14 @@ class UserManagementController extends Controller
                 ? StudentApplication::submitForTeacher($user, 'edp_created')
                 : null;
         });
+
+        // An Administrator created with a department is assigned to it: the
+        // same informational email as the Assign page (no teachers).
+        if ($validated['role'] === 'admin' && ! empty($validated['department_id'])) {
+            User::where('email', $validated['email'])->first()?->notify(new DepartmentAdministratorAssigned(
+                Department::findOrFail((int) $validated['department_id'])->name
+            ));
+        }
 
         return redirect()
             ->route('users.index')
