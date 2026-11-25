@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Department;
 use App\Models\User;
+use App\Notifications\DepartmentAdministratorAssigned;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -167,6 +168,14 @@ class DepartmentController extends Controller
             return back()
                 ->withInput()
                 ->with('error', 'Already assigned to '.($current?->name ?? 'a department').'. To move '.$user->name.', remove them from that department first using View users.');
+        }
+
+        // An informational email for Administrators only (not teachers).
+        // Only the request that made the assignment gets here, so one email.
+        if ($user->hasRole('admin')) {
+            $user->notify(new DepartmentAdministratorAssigned(
+                Department::findOrFail((int) $validated['department_id'])->name
+            ));
         }
 
         return redirect()
