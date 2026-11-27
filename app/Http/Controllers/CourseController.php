@@ -11,6 +11,7 @@ use App\Models\CourseTemplate;
 use App\Models\Lesson;
 use App\Models\Enrollment;
 use App\Models\LessonProgress;
+use App\Models\QuizResult;
 use App\Models\Submission;
 use App\Models\Transaction;
 use App\Models\User;
@@ -1110,20 +1111,34 @@ class CourseController extends Controller
             )
             ->firstOrFail();
 
-        // The progress view lists enrollments; here it is this one student.
-        $enrollments = collect([
-            $enrollment->load(['student', 'course.category']),
-        ]);
+        // View Details: this one student's progress in this one course
+        // (lessons, quiz results, assignment submissions).
+        $quizResults = QuizResult::with('quiz:id,title,passing_score')
+            ->where('student_id', $student->id)
+            ->whereHas('quiz', fn ($quiz) => $quiz->where('course_id', $course->id))
+            ->orderByDesc('completed_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $submissions = Submission::with('assignment:id,title,max_score')
+            ->where('student_id', $student->id)
+            ->whereHas('assignment', fn ($assignment) => $assignment->where('course_id', $course->id))
+            ->orderByDesc('submitted_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $enrollment->load('course.category');
 
         return view(
-            'Teacher.student-progress',
+            'Teacher.student-progress-detail',
             compact(
                 'course',
                 'student',
                 'lessons',
                 'progressByLesson',
                 'enrollment',
-                'enrollments'
+                'quizResults',
+                'submissions'
             )
         );
     }
