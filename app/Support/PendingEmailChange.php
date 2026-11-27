@@ -12,10 +12,11 @@ use Illuminate\Support\Facades\URL;
 use Throwable;
 
 /**
- * A Super Admin's email change (team decision 2026-11-27): the current email
- * stays active and verified, the new address waits in users.pending_email,
- * a verification link goes to the new address, and the email only switches
- * when that link is opened. The Super Admin can never be locked out.
+ * A pending email change (team decisions 2026-11-27 and 2026-11-28): the
+ * current email stays active and verified, the new address waits in
+ * users.pending_email, a verification link goes to the new address, and the
+ * email only switches when that link is opened. The account can never be
+ * locked out by an email change.
  */
 class PendingEmailChange
 {
@@ -23,10 +24,22 @@ class PendingEmailChange
 
     public const SEND_FAILED_MESSAGE = 'Your email was not changed: we could not send the verification link to the new address right now. Please try again in a few minutes.';
 
-    /** Only Super Admin accounts use the pending change (for now). */
+    /**
+     * Super Admins always; Administrators and Students once their current
+     * email is verified (an unverified account has nothing to be locked out
+     * of, and a student still awaiting approval keeps the normal flow).
+     * Teachers are not included: a teacher's new email goes to a new
+     * teacher review instead.
+     */
     public static function appliesTo(User $user): bool
     {
-        return $user->hasRole('super_admin');
+        if ($user->hasRole('super_admin')) {
+            return true;
+        }
+
+        return ! $user->hasRole('teacher')
+            && ($user->hasRole('admin') || $user->hasRole('student'))
+            && $user->hasVerifiedEmail();
     }
 
     /**
@@ -89,10 +102,15 @@ class PendingEmailChange
 
             $user->forceFill([
                 'email' => $pending,
-                'email_verified_at' => now(),
                 'pending_email' => null,
                 'pending_email_requested_at' => null,
             ])->save();
+
+            // The new address was just verified by opening this link. Set
+            // separately: User's "a changed email must be verified again"
+            // hook clears it in the save that changes the email (for
+            // every role except the Super Admin).
+            $user->forceFill(['email_verified_at' => now()])->save();
 
             AuditLog::record(AuditLog::DETAILS_UPDATED, $user, 'Email: '.$previous, 'Email: '.$pending, 'New email verified by its owner');
 

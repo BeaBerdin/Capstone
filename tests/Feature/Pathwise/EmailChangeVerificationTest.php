@@ -14,7 +14,9 @@ use Livewire\Livewire;
 | Changing an email address (bug report 2026-11-27):
 | - a Super Admin's new email is pending until its link is opened: the
 |   current email stays active and verified (no lock-out); the switch is
-|   in the Audit Log. Every other account must verify the new address;
+|   in the Audit Log. Since 2026-11-28 the same holds for a verified
+|   Administrator or Student. Teachers go to a new teacher review, and an
+|   unverified account keeps the normal flow (verify the new address);
 | - a verification email that cannot be sent is logged and shown as a
 |   message, never as a 500 page left at the POST-only resend address;
 | - a GET on that address goes to the verification page, not "405".
@@ -201,16 +203,84 @@ test('the pending-email link email has the confirm button and the current addres
         ->and($html)->toContain('edp@school.edu.ph');
 });
 
-test('other accounts must verify a changed email again', function (string $role) {
-    $user = pathwiseUser($role, ['email_verified_at' => now()]);
+test('a verified Administrator\'s or Student\'s new email is pending too: the current email stays active and verified', function (string $role) {
+    Notification::fake();
+    $user = pathwiseUser($role, ['email' => $role.'@school.edu.ph', 'email_verified_at' => now()]);
     $this->actingAs($user);
 
     Livewire::test('pages::settings.profile')
         ->set('email', 'changed.'.$role.'@gmail.com')
         ->call('updateProfileInformation')
+        ->assertHasNoErrors()
+        ->assertSet('email', $role.'@school.edu.ph')
+        ->assertSee('Email change pending verification');
+
+    $user->refresh();
+    expect($user->email)->toBe($role.'@school.edu.ph')
+        ->and($user->pending_email)->toBe('changed.'.$role.'@gmail.com')
+        ->and($user->hasVerifiedEmail())->toBeTrue();
+    Notification::assertSentOnDemandTimes(VerifyPendingEmail::class, 1);
+    Notification::assertNotSentTo($user, VerifyEmail::class);
+
+    // Opening the link (signed in as the owner) switches the email.
+    $this->get(pendingLinkFor($user))
+        ->assertRedirect(route('profile.edit'))
+        ->assertSessionHas('email-change-success', 'Your email address is now changed.'.$role.'@gmail.com.');
+
+    $user->refresh();
+    expect($user->email)->toBe('changed.'.$role.'@gmail.com')
+        ->and($user->pending_email)->toBeNull()
+        ->and($user->hasVerifiedEmail())->toBeTrue()
+        ->and(AuditLog::where('action', AuditLog::DETAILS_UPDATED)->where('target_user_id', $user->id)->latest('id')->value('new_value'))
+        ->toBe('Email: changed.'.$role.'@gmail.com');
+})->with(['admin', 'student']);
+
+test('Resend and Cancel also work for a Student\'s pending email', function () {
+    Notification::fake();
+    $student = pathwiseUser('student', ['email' => 'ana@school.edu.ph', 'email_verified_at' => now()]);
+    $this->actingAs($student);
+
+    $profile = Livewire::test('pages::settings.profile')
+        ->set('email', 'ana.lopez@gmail.com')
+        ->call('updateProfileInformation');
+    $profile->call('resendPendingEmail');
+    Notification::assertSentOnDemandTimes(VerifyPendingEmail::class, 2);
+
+    $profile->call('cancelPendingEmail');
+    expect($student->refresh()->email)->toBe('ana@school.edu.ph')
+        ->and($student->pending_email)->toBeNull()
+        ->and($student->hasVerifiedEmail())->toBeTrue();
+});
+
+test('if the link cannot be sent to a Student\'s new email, nothing changes', function () {
+    brokenMailer();
+    $student = pathwiseUser('student', ['email' => 'ana@school.edu.ph', 'email_verified_at' => now()]);
+    $this->actingAs($student);
+
+    Livewire::test('pages::settings.profile')
+        ->set('email', 'ana.lopez@gmail.com')
+        ->call('updateProfileInformation')
+        ->assertSee(PendingEmailChange::SEND_FAILED_MESSAGE);
+
+    expect($student->refresh()->email)->toBe('ana@school.edu.ph')
+        ->and($student->pending_email)->toBeNull()
+        ->and($student->hasVerifiedEmail())->toBeTrue();
+});
+
+test('an unverified Student or Administrator keeps the normal flow: the email changes and must be verified', function (string $role) {
+    Notification::fake();
+    $user = pathwiseUser($role, ['email_verified_at' => null]);
+    $this->actingAs($user);
+
+    Livewire::test('pages::settings.profile')
+        ->set('email', 'fixed.'.$role.'@gmail.com')
+        ->call('updateProfileInformation')
         ->assertHasNoErrors();
 
-    expect($user->refresh()->hasVerifiedEmail())->toBeFalse();
+    expect($user->refresh()->email)->toBe('fixed.'.$role.'@gmail.com')
+        ->and($user->pending_email)->toBeNull()
+        ->and($user->hasVerifiedEmail())->toBeFalse();
+    Notification::assertSentOnDemandTimes(VerifyPendingEmail::class, 0);
 })->with(['admin', 'student']);
 
 test('a teacher who changes their email is unverified and sent to a new teacher review', function () {
@@ -226,15 +296,44 @@ test('a teacher who changes their email is unverified and sent to a new teacher 
         ->and($teacher->awaitingTeacherApproval())->toBeTrue();
 });
 
-test('when the Super Admin edits another user\'s email, that user must verify it again', function () {
+test('when the Super Admin edits a verified Student\'s or Administrator\'s email, it is pending for that user', function (string $role) {
+    Notification::fake();
     $edp = pathwiseUser('super_admin');
-    $student = pathwiseUser('student', ['first_name' => 'Ana', 'last_name' => 'Lopez', 'email_verified_at' => now()]);
+    $user = pathwiseUser($role, ['first_name' => 'Ana', 'last_name' => 'Lopez', 'email' => 'ana@school.edu.ph', 'email_verified_at' => now()]);
 
     $this->actingAs($edp)
-        ->put(route('users.update', $student), ['first_name' => 'Ana', 'last_name' => 'Lopez', 'email' => 'ana.lopez@gmail.com'])
+        ->put(route('users.update', $user), ['first_name' => 'Ana', 'last_name' => 'Lopez', 'email' => 'ana.lopez@gmail.com'])
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('success');
+
+    $user->refresh();
+    expect($user->email)->toBe('ana@school.edu.ph')
+        ->and($user->pending_email)->toBe('ana.lopez@gmail.com')
+        ->and($user->hasVerifiedEmail())->toBeTrue();
+    Notification::assertSentOnDemandTimes(VerifyPendingEmail::class, 1);
+
+    // Only the account's owner can open the link.
+    $link = pendingLinkFor($user);
+    $this->actingAs($edp)->get($link)->assertForbidden();
+    $this->actingAs($user)->get($link)->assertRedirect(route('profile.edit'));
+    expect($user->refresh()->email)->toBe('ana.lopez@gmail.com');
+})->with(['admin', 'student']);
+
+test('when the Super Admin edits a Teacher\'s email, the teacher still goes to a new review', function () {
+    Notification::fake();
+    $edp = pathwiseUser('super_admin');
+    $teacher = pathwiseApprovedTeacher();
+
+    $this->actingAs($edp)
+        ->put(route('users.update', $teacher), ['first_name' => 'Tina', 'last_name' => 'Santos', 'email' => 'tina.new@gmail.com'])
         ->assertSessionHasNoErrors();
 
-    expect($student->refresh()->hasVerifiedEmail())->toBeFalse();
+    $teacher->refresh();
+    expect($teacher->email)->toBe('tina.new@gmail.com')
+        ->and($teacher->pending_email)->toBeNull()
+        ->and($teacher->hasVerifiedEmail())->toBeFalse()
+        ->and($teacher->awaitingTeacherApproval())->toBeTrue();
+    Notification::assertSentOnDemandTimes(VerifyPendingEmail::class, 0);
 });
 
 test('a failed resend on the verification page is logged and shown as a message, not a 500', function () {

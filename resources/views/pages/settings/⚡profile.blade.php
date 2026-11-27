@@ -65,8 +65,9 @@ new #[Title('Profile settings')] class extends Component {
         $previousEmail = $user->email;
         $nameAttributes = User::nameAttributes($validated['first_name'], $validated['middle_initial'] ?? null, $validated['last_name']);
 
-        // Super Admin: the current email stays active; the new one waits as
-        // pending until its verification link is opened (no lock-out).
+        // Super Admin, or a verified Administrator or Student: the current
+        // email stays active; the new one waits as pending until its
+        // verification link is opened (no lock-out). Teachers are unchanged.
         if (PendingEmailChange::appliesTo($user) && $validated['email'] !== $previousEmail) {
             $user->updateAccountIdentity($nameAttributes);
             $this->email = $previousEmail;

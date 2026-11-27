@@ -371,8 +371,9 @@ class UserManagementController extends Controller
             ],
         ], $this->personNameMessages());
 
-        // A Super Admin account keeps its current email until the new one is
-        // verified by its owner (no lock-out): the new address is pending.
+        // A Super Admin, or a verified Administrator or Student, keeps the
+        // current email until the new one is verified by its owner (no
+        // lock-out): the new address is pending. Teachers are unchanged.
         $pendingEmail = PendingEmailChange::appliesTo($user) && $validated['email'] !== $user->email
             ? $validated['email']
             : null;

@@ -40,7 +40,7 @@ class VerifyPendingEmail extends Notification
                 'preheader' => 'Confirm this address to finish changing your PathWise email.',
                 'name' => $this->accountName,
                 'paragraphs' => [
-                    'You asked to change the email of your PathWise account from '.$this->currentEmail.' to this address.',
+                    'A change of the email of your PathWise account from '.$this->currentEmail.' to this address was requested (by you, or by the EDP office in User Management).',
                     'Click the button below to confirm it. Until then, your account keeps using '.$this->currentEmail.'.',
                     'If you did not ask for this, ignore this email and nothing will change.',
                 ],

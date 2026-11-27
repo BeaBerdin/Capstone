@@ -333,6 +333,7 @@ test('a Super Admin can be demoted or deactivated while another active one remai
 */
 
 test('mark verified, activate, deactivate and name/email edits are logged', function () {
+    Notification::fake();
     $edp = pathwiseUser('super_admin');
     $admin = pathwiseUser('admin', ['name' => 'Old Name', 'email' => 'old@uclm.edu.ph', 'email_verified_at' => null]);
 
@@ -350,8 +351,13 @@ test('mark verified, activate, deactivate and name/email edits are logged', func
 
     $edit = AuditLog::where('action', AuditLog::DETAILS_UPDATED)->sole();
 
-    expect($edit->old_value)->toBe('Name: Old Name; Email: old@uclm.edu.ph')
-        ->and($edit->new_value)->toBe('Name: New Name; Email: new@uclm.edu.ph')
+    // The Administrator is verified by then, so the new email is pending
+    // (2026-11-28): the name is saved and logged at once, and the email
+    // switch gets its own entry when the link is opened.
+    expect($edit->old_value)->toBe('Name: Old Name')
+        ->and($edit->new_value)->toBe('Name: New Name')
+        ->and($admin->fresh()->email)->toBe('old@uclm.edu.ph')
+        ->and($admin->fresh()->pending_email)->toBe('new@uclm.edu.ph')
         ->and(AuditLog::query()->pluck('target_user_id')->unique()->all())->toBe([$admin->id])
         ->and(AuditLog::query()->pluck('actor_id')->unique()->all())->toBe([$edp->id]);
 });
