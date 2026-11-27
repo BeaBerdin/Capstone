@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Notifications\DepartmentAdministratorAssigned;
 use App\Support\PendingEmailChange;
 use App\Support\StudyLoads;
+use App\Support\VerificationEmail;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -146,8 +147,11 @@ class UserManagementController extends Controller
                 'department_id' => $validated['department_id'] ?? null,
             ]);
 
+            // Administrator and Super Admin accounts are verified at once.
+            // Students verify their own email (link sent below); teachers
+            // after the teacher review (link in the approval email).
             $user->forceFill([
-                'email_verified_at' => $validated['role'] === 'teacher' ? null : now(),
+                'email_verified_at' => in_array($validated['role'], ['teacher', 'student'], true) ? null : now(),
                 'is_active' => true,
             ])->save();
 
@@ -166,6 +170,17 @@ class UserManagementController extends Controller
             User::where('email', $validated['email'])->first()?->notify(new DepartmentAdministratorAssigned(
                 Department::findOrFail((int) $validated['department_id'])->name
             ));
+        }
+
+        // A student created here verifies their own email (no Study Load).
+        if ($validated['role'] === 'student') {
+            $student = User::where('email', $validated['email'])->firstOrFail();
+
+            return VerificationEmail::send($student)
+                ? redirect()->route('users.index')->with('success', 'Student account for '.$validated['name'].' created. A verification email was sent to '.$student->email.'.')
+                : redirect()->route('users.index')
+                    ->with('success', 'Student account for '.$validated['name'].' created.')
+                    ->with('error', 'The verification email to '.$student->email.' could not be sent. The student can use "Resend verification email" after logging in, or you can mark the email as verified.');
         }
 
         return redirect()

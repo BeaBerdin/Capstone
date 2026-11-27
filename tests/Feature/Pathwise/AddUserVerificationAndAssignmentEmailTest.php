@@ -8,10 +8,11 @@ use App\Notifications\DepartmentAdministratorAssigned;
 use Illuminate\Support\Facades\Notification;
 
 /*
-| A. Accounts the Super Admin creates with Add User: Administrator, Student
-|    and Super Admin accounts are email-verified at once. Teacher accounts
-|    stay unverified and go through the teacher application review (the
-|    approval email carries the verification link) - unchanged by decision.
+| A. Accounts the Super Admin creates with Add User: Administrator and Super
+|    Admin accounts are email-verified at once. Students verify their own
+|    email (link sent on creation, no Study Load; decision 2026-11-27).
+|    Teacher accounts stay unverified and go through the teacher review
+|    (the approval email carries the verification link).
 | B. Assigning an Administrator to a department sends one plain
 |    informational email (no buttons or links); teachers get none.
 | Mail is faked (Notification::fake) - no real email is sent.
@@ -36,7 +37,9 @@ function addUserAs(User $edp, string $role, string $email, array $extra = [])
     ], $extra));
 }
 
-test('Add User verifies Administrator, Student and Super Admin accounts at once', function (string $role) {
+test('Add User verifies Administrator and Super Admin accounts at once', function (string $role) {
+    Notification::fake();
+
     addUserAs($this->edp, $role, $role.'@school.edu.ph')
         ->assertRedirect(route('users.index'))
         ->assertSessionHasNoErrors();
@@ -47,7 +50,58 @@ test('Add User verifies Administrator, Student and Super Admin accounts at once'
         ->and($user->hasVerifiedEmail())->toBeTrue()
         ->and($user->is_active)->toBeTrue()
         ->and($user->awaitingApproval())->toBeFalse();
-})->with(['admin', 'student', 'super_admin']);
+    Notification::assertNotSentTo($user, Illuminate\Auth\Notifications\VerifyEmail::class);
+})->with(['admin', 'super_admin']);
+
+test('Add User leaves a student unverified, sends the verification email, and asks for no Study Load', function () {
+    Notification::fake();
+
+    addUserAs($this->edp, 'student', 'student@school.edu.ph')
+        ->assertRedirect(route('users.index'))
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('success', 'Student account for New Account created. A verification email was sent to student@school.edu.ph.');
+
+    $student = User::where('email', 'student@school.edu.ph')->firstOrFail();
+
+    expect($student->hasRole('student'))->toBeTrue()
+        ->and($student->hasVerifiedEmail())->toBeFalse()
+        ->and($student->awaitingApproval())->toBeFalse()
+        ->and(StudentApplication::where('user_id', $student->id)->exists())->toBeFalse();
+    Notification::assertSentToTimes($student, Illuminate\Auth\Notifications\VerifyEmail::class, 1);
+
+    // Until verified, the student is sent to the verification page.
+    $this->actingAs($student)->get(route('dashboard'))->assertRedirect(route('verification.notice'));
+});
+
+test('a student created with Add User can resend the email, verify it, or be marked verified', function () {
+    Notification::fake();
+    addUserAs($this->edp, 'student', 'student@school.edu.ph');
+    $student = User::where('email', 'student@school.edu.ph')->firstOrFail();
+
+    // Resend verification email.
+    $this->actingAs($student)
+        ->from(route('verification.notice'))
+        ->post(route('verification.send'))
+        ->assertSessionHas('status', 'verification-link-sent');
+    Notification::assertSentToTimes($student, Illuminate\Auth\Notifications\VerifyEmail::class, 2);
+
+    // Mark verified by the Super Admin (Case-030).
+    $this->actingAs($this->edp)
+        ->patch(route('users.verify-email', $student))
+        ->assertSessionHas('success');
+    expect($student->fresh()->hasVerifiedEmail())->toBeTrue();
+});
+
+test('if the student\'s verification email cannot be sent, the account is still created with a message', function () {
+    config(['mail.default' => 'no-such-mailer']);
+
+    addUserAs($this->edp, 'student', 'student@school.edu.ph')
+        ->assertRedirect(route('users.index'))
+        ->assertSessionHas('success', 'Student account for New Account created.')
+        ->assertSessionHas('error');
+
+    expect(User::where('email', 'student@school.edu.ph')->firstOrFail()->hasVerifiedEmail())->toBeFalse();
+});
 
 test('Add User keeps teacher accounts unverified and in the teacher application review', function () {
     addUserAs($this->edp, 'teacher', 'teacher@school.edu.ph')
