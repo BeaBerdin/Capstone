@@ -12,6 +12,12 @@
             </flux:text>
         @endif
 
+        @if (session('error'))
+            <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-center text-sm font-medium text-red-700" role="alert" data-test="verification-send-failed">
+                {{ session('error') }}
+            </div>
+        @endif
+
         <div class="flex flex-col items-center justify-between space-y-3">
             <form method="POST" action="{{ route('verification.send') }}">
                 @csrf

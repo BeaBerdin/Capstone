@@ -61,7 +61,12 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     protected static function booted(): void
     {
         static::updating(function (self $user): void {
-            if ($user->isDirty('email')) {
+            // A changed email must be verified again, except for a Super
+            // Admin: re-verification could lock the only Super Admin out of
+            // the system (team decision, 2026-11-27). A Super Admin's email
+            // only changes through PendingEmailChange, after the new address
+            // is verified; this is a safety net for any other path.
+            if ($user->isDirty('email') && ! $user->hasRole('super_admin')) {
                 $user->email_verified_at = null;
             }
 

@@ -11,6 +11,7 @@ use App\Models\Role;
 use App\Models\StudentApplication;
 use App\Models\User;
 use App\Notifications\DepartmentAdministratorAssigned;
+use App\Support\PendingEmailChange;
 use App\Support\StudyLoads;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -336,7 +337,13 @@ class UserManagementController extends Controller
             ],
         ], $this->personNameMessages());
 
-        $attributes = ['email' => $validated['email']];
+        // A Super Admin account keeps its current email until the new one is
+        // verified by its owner (no lock-out): the new address is pending.
+        $pendingEmail = PendingEmailChange::appliesTo($user) && $validated['email'] !== $user->email
+            ? $validated['email']
+            : null;
+
+        $attributes = ['email' => $pendingEmail ? $user->email : $validated['email']];
 
         if (! $keepLegacyName) {
             $attributes += User::nameAttributes($validated['first_name'], $validated['middle_initial'] ?? null, $validated['last_name']);
@@ -356,6 +363,20 @@ class UserManagementController extends Controller
                 implode('; ', array_map(fn ($field) => $field.': '.$before[$field], $changed)),
                 implode('; ', array_map(fn ($field) => $field.': '.$after[$field], $changed)),
             );
+        }
+
+        if ($pendingEmail) {
+            if (! PendingEmailChange::request($user, $pendingEmail)) {
+                PendingEmailChange::cancel($user);
+
+                return redirect()
+                    ->route('users.index')
+                    ->with('error', $user->name.'\'s email was not changed: the verification link could not be sent to '.$pendingEmail.'. Please try again later.');
+            }
+
+            return redirect()
+                ->route('users.index')
+                ->with('success', 'A verification link was sent to '.$pendingEmail.'. '.$user->name.'\'s email changes to it after they open the link while signed in; until then it stays '.$user->email.'.');
         }
 
         return redirect()

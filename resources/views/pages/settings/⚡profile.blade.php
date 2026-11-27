@@ -3,6 +3,8 @@
 use App\Concerns\PersonNameRules;
 use App\Concerns\ProfileValidationRules;
 use App\Models\User;
+use App\Support\PendingEmailChange;
+use App\Support\VerificationEmail;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
@@ -61,10 +63,25 @@ new #[Title('Profile settings')] class extends Component {
         );
 
         $previousEmail = $user->email;
-        $user->updateAccountIdentity(
-            User::nameAttributes($validated['first_name'], $validated['middle_initial'] ?? null, $validated['last_name'])
-            + ['email' => $validated['email']]
-        );
+        $nameAttributes = User::nameAttributes($validated['first_name'], $validated['middle_initial'] ?? null, $validated['last_name']);
+
+        // Super Admin: the current email stays active; the new one waits as
+        // pending until its verification link is opened (no lock-out).
+        if (PendingEmailChange::appliesTo($user) && $validated['email'] !== $previousEmail) {
+            $user->updateAccountIdentity($nameAttributes);
+            $this->email = $previousEmail;
+
+            if (PendingEmailChange::request($user, $validated['email'])) {
+                Session::flash('email-change-success', 'We sent a verification link to '.$validated['email'].'. Your email changes after you open it; until then you keep using '.$previousEmail.'.');
+            } else {
+                PendingEmailChange::cancel($user);
+                Session::flash('email-change-error', PendingEmailChange::SEND_FAILED_MESSAGE);
+            }
+
+            return;
+        }
+
+        $user->updateAccountIdentity($nameAttributes + ['email' => $validated['email']]);
 
         if ($previousEmail !== $user->email && $user->hasRole('teacher')) {
             $this->redirect(route('student-application.status'));
@@ -208,12 +225,45 @@ new #[Title('Profile settings')] class extends Component {
             return;
         }
 
-        $user->sendEmailVerificationNotification();
+        // A mail failure (wrong SMTP settings, server down) is logged and
+        // shown as a message, never as a server error.
+        if (! VerificationEmail::send($user)) {
+            Session::flash('status', 'verification-link-failed');
+
+            return;
+        }
 
         Session::flash(
             'status',
             'verification-link-sent'
         );
+    }
+
+
+    public function resendPendingEmail(): void
+    {
+        $user = Auth::user();
+
+        if (blank($user->pending_email)) {
+            return;
+        }
+
+        PendingEmailChange::resend($user)
+            ? Session::flash('email-change-success', 'We sent a new verification link to '.$user->pending_email.'.')
+            : Session::flash('email-change-error', 'We could not send the verification link right now. Please try again in a few minutes.');
+    }
+
+
+    public function cancelPendingEmail(): void
+    {
+        $user = Auth::user();
+
+        if (blank($user->pending_email)) {
+            return;
+        }
+
+        PendingEmailChange::cancel($user);
+        Session::flash('email-change-success', 'The email change was cancelled. Your email stays '.$user->email.'.');
     }
 
 
@@ -531,6 +581,36 @@ new #[Title('Profile settings')] class extends Component {
                             autocomplete="email"
                         />
 
+                        @if (session('email-change-success'))
+                            <p class="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700" role="status" data-test="email-change-success">
+                                {{ session('email-change-success') }}
+                            </p>
+                        @endif
+
+                        @if (session('email-change-error'))
+                            <p class="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-medium text-red-700" role="alert" data-test="email-change-error">
+                                {{ session('email-change-error') }}
+                            </p>
+                        @endif
+
+                        @if (filled(auth()->user()->pending_email))
+                            <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4" data-test="pending-email-notice">
+                                <p class="text-sm font-semibold text-amber-900">{{ __('Email change pending verification') }}</p>
+                                <p class="mt-1 text-sm text-amber-800">
+                                    New email: <span class="font-medium">{{ auth()->user()->pending_email }}</span>.
+                                    Open the link we sent there to finish the change. Until then you keep using {{ auth()->user()->email }}.
+                                </p>
+                                <div class="mt-3 flex flex-wrap gap-3">
+                                    <button type="button" wire:click="resendPendingEmail" class="text-sm font-semibold text-violet-700 hover:text-violet-800 hover:underline" data-test="pending-email-resend">
+                                        {{ __('Resend') }}
+                                    </button>
+                                    <button type="button" wire:click="cancelPendingEmail" wire:confirm="Cancel the email change? Your email stays {{ auth()->user()->email }}." class="text-sm font-semibold text-red-700 hover:text-red-800 hover:underline" data-test="pending-email-cancel">
+                                        {{ __('Cancel') }}
+                                    </button>
+                                </div>
+                            </div>
+                        @endif
+
 
                         @if ($this->hasUnverifiedEmail)
 
@@ -562,6 +642,12 @@ new #[Title('Profile settings')] class extends Component {
 
                                     <p class="mt-3 text-sm font-medium text-green-600">
                                         {{ __('A new verification link has been sent to your email address.') }}
+                                    </p>
+
+                                @elseif(session('status') === 'verification-link-failed')
+
+                                    <p class="mt-3 text-sm font-medium text-red-700" role="alert" data-test="verification-send-failed">
+                                        {{ \App\Support\VerificationEmail::FAILED_MESSAGE }}
                                     </p>
 
                                 @endif

@@ -72,9 +72,18 @@ Route::get('/email/verify', \Laravel\Fortify\Http\Controllers\EmailVerificationP
     ->middleware(['auth', 'student.application'])
     ->name('verification.notice');
 
-Route::post('/email/verification-notification', [\Laravel\Fortify\Http\Controllers\EmailVerificationNotificationController::class, 'store'])
+Route::post('/email/verification-notification', [\App\Http\Controllers\Auth\ResendVerificationEmailController::class, 'store'])
     ->middleware(['auth', 'student.application', 'throttle:verification-resend'])
     ->name('verification.send');
+
+// Link sent to the new address of a pending (Super Admin) email change.
+Route::get('/email/change/{id}/{hash}', \App\Http\Controllers\Auth\ConfirmEmailChangeController::class)
+    ->middleware(['auth', 'signed', 'throttle:6,1'])
+    ->name('email-change.verify');
+
+// A reload or Back/Forward on the resend address must not show "405".
+Route::get('/email/verification-notification', [\App\Http\Controllers\Auth\ResendVerificationEmailController::class, 'show'])
+    ->middleware(['auth']);
 
 /*
 |--------------------------------------------------------------------------
