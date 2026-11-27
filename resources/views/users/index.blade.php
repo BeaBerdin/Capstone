@@ -632,12 +632,15 @@
                                                     class="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 outline-none transition focus:border-violet-300 focus:ring-2 focus:ring-violet-100"
                                                 >
 
-                                                    <option
-                                                        value="super_admin"
-                                                        {{ $currentRole === 'super_admin' ? 'selected' : '' }}
-                                                    >
-                                                        Super Admin
-                                                    </option>
+                                                    {{-- Only an Administrator can be promoted to Super Admin. --}}
+                                                    @if (in_array($currentRole, ['admin', 'super_admin'], true))
+                                                        <option
+                                                            value="super_admin"
+                                                            {{ $currentRole === 'super_admin' ? 'selected' : '' }}
+                                                        >
+                                                            Super Admin
+                                                        </option>
+                                                    @endif
 
                                                     <option
                                                         value="admin"

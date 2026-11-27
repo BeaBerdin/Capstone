@@ -29,6 +29,8 @@ class UserManagementController extends Controller
 {
     use PasswordValidationRules, PersonNameRules, ProfileValidationRules;
 
+    public const ONLY_ADMIN_PROMOTION_MESSAGE = 'Only Administrator accounts can be promoted to Super Admin. Create a new Super Admin account with Add User instead.';
+
     public function index(Request $request)
     {
         $search = mb_substr(trim((string) $request->query('search')), 0, 100);
@@ -194,12 +196,20 @@ class UserManagementController extends Controller
      * Change a user's role (Super Admin only: the route is inside
      * `role:super_admin`). Every change needs a short reason and is written
      * to the audit log. Promoting someone to Super Admin also needs the
-     * acting Super Admin's own password. The last active Super Admin cannot
-     * be demoted, and nobody can remove their own Super Admin role.
+     * acting Super Admin's own password. Only an Administrator can be
+     * promoted to Super Admin: a Student or Teacher never can (a new Super
+     * Admin is created with Add User instead). The last active Super Admin
+     * cannot be demoted, and nobody can remove their own Super Admin role.
      */
     public function updateRole(Request $request, User $user)
     {
         $promoting = $request->input('role') === 'super_admin' && ! $user->hasRole('super_admin');
+
+        // Checked before the password, so a Student or Teacher is refused
+        // with the right reason (and again below, inside the transaction).
+        if ($promoting && ! $user->hasRole('admin')) {
+            return back()->with('error', self::ONLY_ADMIN_PROMOTION_MESSAGE);
+        }
 
         $validated = $request->validate([
             'role' => ['required', 'string', Rule::exists('roles', 'name')],
@@ -239,6 +249,14 @@ class UserManagementController extends Controller
                 return 'unchanged';
             }
 
+            if (
+                $role->name === 'super_admin'
+                && ! $oldRoles->contains('super_admin')
+                && ! $oldRoles->contains('admin')
+            ) {
+                return 'not_admin';
+            }
+
             // The last active Super Admin must stay a Super Admin.
             if (
                 $oldRoles->contains('super_admin')
@@ -272,6 +290,7 @@ class UserManagementController extends Controller
 
         return match ($result) {
             'last_super_admin' => back()->with('error', 'You cannot change the role of the last active Super Admin.'),
+            'not_admin' => back()->with('error', self::ONLY_ADMIN_PROMOTION_MESSAGE),
             'unchanged' => back()->with('success', $user->name.' already has this role.'),
             'teacher_review' => back()->with('success', 'Teacher role assigned. EDP review and email confirmation are required before teacher access.'),
             default => back()->with('success', 'User role updated successfully.'),

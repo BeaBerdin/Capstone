@@ -169,6 +169,61 @@ test('promoting to Super Admin with the correct password works and the password 
         ->and($stored)->not->toContain('current_password');
 });
 
+test('a Student or Teacher can never be promoted to Super Admin, even with the correct password', function (string $role) {
+    $superAdmin = pathwiseUser('super_admin', ['password' => 'Correct-Horse-91']);
+    $target = $role === 'teacher' ? pathwiseApprovedTeacher() : pathwiseUser($role);
+
+    $this->actingAs($superAdmin)
+        ->put(route('users.update-role', $target), ['role' => 'super_admin', 'reason' => 'Second EDP officer', 'current_password' => 'Correct-Horse-91'])
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('error', 'Only Administrator accounts can be promoted to Super Admin. Create a new Super Admin account with Add User instead.');
+
+    // Refused before the password is checked, so the reason shown is the right one.
+    $this->put(route('users.update-role', $target), ['role' => 'super_admin', 'reason' => 'Second EDP officer'])
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('error', 'Only Administrator accounts can be promoted to Super Admin. Create a new Super Admin account with Add User instead.');
+
+    expect(safeguardRoles($target))->toBe([$role])
+        ->and(AuditLog::count())->toBe(0);
+})->with(['student', 'teacher']);
+
+test('the Change Role dropdown offers Super Admin only for Administrators (and current Super Admins)', function () {
+    $superAdmin = pathwiseUser('super_admin');
+    $admin = pathwiseUser('admin');
+    $teacher = pathwiseApprovedTeacher();
+    $student = pathwiseUser('student');
+
+    $html = $this->actingAs($superAdmin)->get(route('users.index'))->assertOk()->getContent();
+
+    $roleForm = function (User $user) use ($html): string {
+        $action = preg_quote(route('users.update-role', $user), '/');
+        expect(preg_match('/action="'.$action.'".*?<\/form>/s', $html, $match))->toBe(1);
+
+        return $match[0];
+    };
+
+    expect($roleForm($admin))->toContain('value="super_admin"')
+        ->and($roleForm($superAdmin))->toContain('value="super_admin"')
+        ->and($roleForm($teacher))->not->toContain('value="super_admin"')
+        ->and($roleForm($student))->not->toContain('value="super_admin"')
+        ->and($roleForm($student))->toContain('value="admin"')
+        ->and($roleForm($student))->toContain('value="teacher"');
+});
+
+test('a Student can still become an Administrator, then be promoted to Super Admin', function () {
+    $superAdmin = pathwiseUser('super_admin', ['password' => 'Correct-Horse-91']);
+    $student = pathwiseUser('student');
+
+    $this->actingAs($superAdmin)
+        ->put(route('users.update-role', $student), ['role' => 'admin', 'reason' => 'Appointed as department head'])
+        ->assertSessionHas('success');
+    $this->put(route('users.update-role', $student), ['role' => 'super_admin', 'reason' => 'Second EDP officer', 'current_password' => 'Correct-Horse-91'])
+        ->assertSessionHas('success');
+
+    expect(safeguardRoles($student))->toBe(['super_admin'])
+        ->and(AuditLog::orderBy('id')->pluck('action')->all())->toBe([AuditLog::ROLE_CHANGED, AuditLog::PROMOTED_SUPER_ADMIN]);
+});
+
 test('the User Management page has the confirmation modal with reason and password fields', function () {
     $this->actingAs(pathwiseUser('super_admin'))
         ->get(route('users.index'))
