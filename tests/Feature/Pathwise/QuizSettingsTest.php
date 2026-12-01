@@ -102,7 +102,7 @@ function qsTeacherPayload($test, Lesson $lesson, array $overrides = []): array
         'revision' => $revision,
         'title' => 'Settings Quiz',
         'passing_score' => 70,
-        'questions_per_page' => '',
+        'questions_per_page' => '5',
         'max_attempts' => '',
         'grading_method' => 'highest',
     ], $overrides);
@@ -115,7 +115,7 @@ function qsAdminPayload(int $courseId, array $overrides = []): array
         'title' => 'Admin Quiz',
         'passing_score' => 75,
         'is_published' => 1,
-        'questions_per_page' => '',
+        'questions_per_page' => '5',
         'max_attempts' => '',
         'grading_method' => 'highest',
     ], $overrides);
@@ -340,12 +340,12 @@ test('the teacher Quiz Builder saves valid settings', function () {
         ->and($quiz->max_attempts)->toBe(3)
         ->and($quiz->grading_method)->toBe('average');
 
-    // "All" and "Unlimited" are stored as null.
+    // "Unlimited" is stored as null.
     $this->post(route('teacher.quiz.save', $lesson), qsTeacherPayload($this, $lesson, [
-        'questions_per_page' => '', 'max_attempts' => '', 'grading_method' => 'lowest',
+        'questions_per_page' => '10', 'max_attempts' => '', 'grading_method' => 'lowest',
     ]))->assertSessionHasNoErrors();
 
-    expect($quiz->fresh()->questions_per_page)->toBeNull()
+    expect($quiz->fresh()->questions_per_page)->toBe(10)
         ->and($quiz->fresh()->max_attempts)->toBeNull()
         ->and($quiz->fresh()->grading_method)->toBe('lowest');
 });
@@ -391,6 +391,7 @@ test('both builders reject invalid settings, including the hidden latest mode', 
     'questions per page 0' => ['questions_per_page', '0'],
     'questions per page 20' => ['questions_per_page', '20'],
     'questions per page text' => ['questions_per_page', 'many'],
+    'questions per page All (hidden legacy)' => ['questions_per_page', ''],
     'attempts 0' => ['max_attempts', '0'],
     'attempts 11' => ['max_attempts', '11'],
     'attempts negative' => ['max_attempts', '-1'],
@@ -420,7 +421,8 @@ test('both builders show the same three grading options with their explanations,
         $dom = qsDom($page->getContent());
         expect($dom->query('//input[@name="grading_method" and @value="latest"]')->length)->toBe(0)
             ->and($dom->query('//input[@name="grading_method" and @checked]')->length)->toBe(0)
-            ->and($dom->query('//select[@name="questions_per_page"]/option/@value')->length)->toBe(4)
+            ->and(collect(iterator_to_array($dom->query('//select[@name="questions_per_page"]/option')))->map(fn ($o) => $o->getAttribute('value'))->all())->toBe(['1', '5', '10'])
+            ->and($dom->query('//select[@name="questions_per_page"]/option[@selected]')->item(0)->getAttribute('value'))->toBe('5')
             ->and($dom->query('//select[@name="max_attempts"]/option')->length)->toBe(11);
     }
 });
@@ -467,6 +469,43 @@ test('editing a legacy quiz in the admin form requires a visible grading choice;
         ->assertSessionHasNoErrors();
 
     expect($quiz->fresh()->grading_method)->toBe('highest');
+});
+
+test('editing a legacy All quiz requires choosing 1, 5 or 10 in both builders; until then it keeps All', function () {
+    $teacher = pathwiseApprovedTeacher();
+    $lesson = qsQuizLesson($teacher);
+    $quiz = Quiz::create(['course_id' => $lesson->course_id, 'lesson_id' => $lesson->id, 'title' => 'Old quiz',
+        'passing_score' => 60, 'is_published' => false, 'grading_method' => 'highest']);
+    $this->actingAs($teacher);
+
+    $page = $this->get(route('teacher.quiz.builder', $lesson))->assertOk()
+        ->assertSee('data-test="legacy-per-page-note"', false)
+        ->assertDontSee('>All<', false);
+    $dom = qsDom($page->getContent());
+    expect($dom->query('//select[@name="questions_per_page"]/option[@selected]')->item(0)->getAttribute('value'))->toBe('')
+        ->and($dom->query('//select[@name="questions_per_page"]/option[@value="" and @disabled]')->length)->toBe(1);
+
+    $this->post(route('teacher.quiz.save', $lesson), qsTeacherPayload($this, $lesson, ['questions_per_page' => '', 'title' => 'Renamed']))
+        ->assertSessionHasErrors(['questions_per_page' => 'Choose 1, 5 or 10 questions per page. Until a choice is saved, this quiz keeps showing all questions on one page.']);
+    expect($quiz->fresh()->questions_per_page)->toBeNull()
+        ->and($quiz->fresh()->title)->toBe('Old quiz');
+
+    $this->post(route('teacher.quiz.save', $lesson), qsTeacherPayload($this, $lesson, ['questions_per_page' => '1']))
+        ->assertSessionHasNoErrors();
+    expect($quiz->fresh()->questions_per_page)->toBe(1);
+
+    $course = pathwiseCourse($teacher, ['status' => 'draft']);
+    $adminQuiz = Quiz::create(['course_id' => $course->id, 'title' => 'Old admin quiz', 'passing_score' => 60,
+        'is_published' => true, 'grading_method' => 'highest']);
+    $admin = pathwiseUser('super_admin');
+    $this->actingAs($admin)->get(route('quizzes.edit', $adminQuiz))->assertOk()
+        ->assertSee('data-test="legacy-per-page-note"', false);
+    $this->actingAs($admin)->put(route('quizzes.update', $adminQuiz), qsAdminPayload($course->id, ['questions_per_page' => '']))
+        ->assertSessionHasErrors('questions_per_page');
+    expect($adminQuiz->fresh()->questions_per_page)->toBeNull();
+    $this->actingAs($admin)->put(route('quizzes.update', $adminQuiz), qsAdminPayload($course->id, ['questions_per_page' => '10']))
+        ->assertSessionHasNoErrors();
+    expect($adminQuiz->fresh()->questions_per_page)->toBe(10);
 });
 
 test('an edited quiz shows its saved settings selected in the builder', function () {
@@ -532,7 +571,7 @@ test('questions per page splits the quiz into pages inside one form', function (
     '10 per page' => [10, 2, 2],
 ]);
 
-test('All shows every question on one page', function () {
+test('a legacy All quiz still shows every question on one page', function () {
     [$student, $quiz] = qsSetup(['questions_per_page' => null, 'grading_method' => 'highest'], 12);
 
     $dom = qsDom($this->actingAs($student)->get(route('student.quiz.take', $quiz))->assertOk()->getContent());

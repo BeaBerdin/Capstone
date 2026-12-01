@@ -42,6 +42,7 @@ function toSetup(array $quizAttributes = []): array
         'passing_score' => 50,
         'time_limit_minutes' => 10,
         'is_published' => true,
+        'questions_per_page' => 5,
         'grading_method' => 'highest',
     ], $quizAttributes));
 
@@ -611,7 +612,7 @@ test('the admin form saves the timeout behavior and audits the change on a publi
 
     $this->actingAs($superAdmin)->put(route('quizzes.update', $quiz), [
         'course_id' => $quiz->course_id, 'title' => $quiz->title, 'passing_score' => 50, 'time_limit_minutes' => 10,
-        'is_published' => 1, 'grading_method' => 'highest', 'timeout_behavior' => 'zero',
+        'is_published' => 1, 'questions_per_page' => 5, 'grading_method' => 'highest', 'timeout_behavior' => 'zero',
     ])->assertSessionHasNoErrors();
 
     expect($quiz->fresh()->timeout_behavior)->toBe('zero')
@@ -620,7 +621,7 @@ test('the admin form saves the timeout behavior and audits the change on a publi
 
     $this->actingAs($superAdmin)->put(route('quizzes.update', $quiz), [
         'course_id' => $quiz->course_id, 'title' => $quiz->title, 'passing_score' => 50, 'time_limit_minutes' => 10,
-        'is_published' => 1, 'grading_method' => 'highest', 'timeout_behavior' => 'later',
+        'is_published' => 1, 'questions_per_page' => 5, 'grading_method' => 'highest', 'timeout_behavior' => 'later',
     ])->assertSessionHasErrors('timeout_behavior');
 });
 
@@ -634,7 +635,7 @@ test('the teacher builder saves the timeout behavior', function () {
 
     $this->post(route('teacher.quiz.save', $lesson), [
         'revision' => $revision, 'title' => 'Timed', 'passing_score' => 60, 'time_limit_minutes' => 15,
-        'grading_method' => 'average', 'timeout_behavior' => 'zero',
+        'questions_per_page' => 5, 'grading_method' => 'average', 'timeout_behavior' => 'zero',
     ])->assertSessionHasNoErrors();
 
     expect(Quiz::where('lesson_id', $lesson->id)->sole()->timeoutBehavior())->toBe(Quiz::TIMEOUT_ZERO);

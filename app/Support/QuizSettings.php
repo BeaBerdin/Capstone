@@ -15,8 +15,15 @@ use Illuminate\Validation\Rule;
  */
 final class QuizSettings
 {
-    /** Allowed non-null questions per page (null = all questions). */
+    /**
+     * Questions per page a builder may choose. NULL ("All", every question
+     * on one page) is a hidden legacy value: quizzes saved before the panel
+     * revision keep it, but it is never offered or accepted from a builder.
+     */
     public const QUESTIONS_PER_PAGE = [1, 5, 10];
+
+    /** Preselected for a new quiz. */
+    public const DEFAULT_QUESTIONS_PER_PAGE = 5;
 
     /** Highest allowed attempt limit (null = unlimited). */
     public const MAX_ATTEMPTS = 10;
@@ -56,7 +63,7 @@ final class QuizSettings
     public static function rules(): array
     {
         return [
-            'questions_per_page' => ['nullable', 'integer', Rule::in(self::QUESTIONS_PER_PAGE)],
+            'questions_per_page' => ['required', 'integer', Rule::in(self::QUESTIONS_PER_PAGE)],
             'max_attempts' => ['nullable', 'integer', 'min:1', 'max:'.self::MAX_ATTEMPTS],
             'grading_method' => ['required', 'string', Rule::in(array_keys(self::GRADING_METHODS))],
             // Left out of a request = the quiz keeps its current behavior
@@ -71,8 +78,11 @@ final class QuizSettings
     public static function messages(?Quiz $quiz = null): array
     {
         return [
-            'questions_per_page.integer' => 'Choose All, 1, 5 or 10 questions per page.',
-            'questions_per_page.in' => 'Choose All, 1, 5 or 10 questions per page.',
+            'questions_per_page.required' => $quiz?->exists && $quiz->usesLegacyQuestionsPerPage()
+                ? 'Choose 1, 5 or 10 questions per page. Until a choice is saved, this quiz keeps showing all questions on one page.'
+                : 'Choose 1, 5 or 10 questions per page.',
+            'questions_per_page.integer' => 'Choose 1, 5 or 10 questions per page.',
+            'questions_per_page.in' => 'Choose 1, 5 or 10 questions per page.',
             'max_attempts.integer' => 'Choose Unlimited or an attempt limit from 1 to '.self::MAX_ATTEMPTS.'.',
             'max_attempts.min' => 'Choose Unlimited or an attempt limit from 1 to '.self::MAX_ATTEMPTS.'.',
             'max_attempts.max' => 'Choose Unlimited or an attempt limit from 1 to '.self::MAX_ATTEMPTS.'.',
@@ -88,12 +98,12 @@ final class QuizSettings
      * The validated settings as quiz attributes.
      *
      * @param  array<string, mixed>  $validated
-     * @return array{questions_per_page: ?int, max_attempts: ?int, grading_method: string, timeout_behavior?: string}
+     * @return array{questions_per_page: int, max_attempts: ?int, grading_method: string, timeout_behavior?: string}
      */
     public static function values(array $validated): array
     {
         return [
-            'questions_per_page' => filled($validated['questions_per_page'] ?? null) ? (int) $validated['questions_per_page'] : null,
+            'questions_per_page' => (int) $validated['questions_per_page'],
             'max_attempts' => filled($validated['max_attempts'] ?? null) ? (int) $validated['max_attempts'] : null,
             'grading_method' => (string) $validated['grading_method'],
         ] + (filled($validated['timeout_behavior'] ?? null)

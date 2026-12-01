@@ -11,6 +11,10 @@
     The hidden legacy "latest" grading is never offered. A legacy quiz shows
     no selected grading method, so a visible choice is required to save;
     until then it keeps grading by the latest attempt.
+
+    Questions per page works the same way: only 1, 5 or 10 are offered (5 is
+    preselected for a new quiz). "All" is a hidden legacy value; a legacy
+    quiz shows no selection, so a choice is required to save.
 --}}
 @php
     $quiz = $quiz ?? null;
@@ -18,7 +22,10 @@
     $disabled = $disabled ?? false;
     $legacyGrading = $quiz?->exists && $quiz->usesLegacyGrading();
 
-    $selectedPerPage = (string) old('questions_per_page', $quiz?->questions_per_page);
+    $legacyPerPage = $quiz?->exists && $quiz->usesLegacyQuestionsPerPage();
+    $selectedPerPage = (string) old('questions_per_page', $quiz?->exists
+        ? ($legacyPerPage ? '' : $quiz->questions_per_page)
+        : \App\Support\QuizSettings::DEFAULT_QUESTIONS_PER_PAGE);
     $selectedAttempts = (string) old('max_attempts', $quiz?->max_attempts);
     $selectedGrading = (string) old('grading_method', $legacyGrading ? '' : ($quiz?->grading_method ?? ''));
     // New and older quizzes: submit the saved answers (the default).
@@ -30,15 +37,21 @@
         <div>
             <label for="questions_per_page" class="block text-sm font-semibold text-slate-800">Questions per page</label>
             <select id="questions_per_page" name="questions_per_page" class="{{ $fieldClass }} mt-2.5" @disabled($disabled)>
-                <option value="" @selected($selectedPerPage === '')>All</option>
+                @if ($selectedPerPage === '')
+                    <option value="" selected disabled>Choose…</option>
+                @endif
                 @foreach (\App\Support\QuizSettings::QUESTIONS_PER_PAGE as $count)
                     <option value="{{ $count }}" @selected($selectedPerPage === (string) $count)>{{ $count }}</option>
                 @endforeach
             </select>
             @error('questions_per_page')
-                <p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>
+                <p class="mt-1.5 text-xs font-medium text-rose-600" role="alert">{{ $message }}</p>
             @else
-                <p class="mt-1.5 text-xs text-slate-500">All shows every question on one page.</p>
+                @if ($legacyPerPage)
+                    <p class="mt-1.5 text-xs font-medium text-amber-700" data-test="legacy-per-page-note">This quiz currently shows all questions on one page. Choose 1, 5 or 10 to save changes.</p>
+                @else
+                    <p class="mt-1.5 text-xs text-slate-500">Students see this many questions at a time.</p>
+                @endif
             @enderror
         </div>
 

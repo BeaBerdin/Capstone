@@ -70,6 +70,15 @@ class Quiz extends Model
         return $this->gradingMethod() === self::GRADING_LATEST;
     }
 
+    /**
+     * Hidden legacy "All": every question on one page. Kept by quizzes saved
+     * before the builders offered only 1, 5 or 10 per page.
+     */
+    public function usesLegacyQuestionsPerPage(): bool
+    {
+        return (int) $this->questions_per_page <= 0;
+    }
+
     /** auto_submit (the default, also for every older quiz) or zero. */
     public function timeoutBehavior(): string
     {

@@ -229,7 +229,7 @@ test('a local record cannot be moved or linked to a foreign course', function ()
     $this->put(route('lessons.update', $own['lesson']), $lessonPayload + ['course_id' => $foreign->id])->assertForbidden();
     $this->post(route('lessons.store'), $lessonPayload + ['course_id' => $foreign->id])->assertForbidden();
 
-    $quizPayload = ['title' => 'Move', 'passing_score' => 75, 'is_published' => 0, 'grading_method' => 'highest'];
+    $quizPayload = ['title' => 'Move', 'passing_score' => 75, 'is_published' => 0, 'questions_per_page' => 5, 'grading_method' => 'highest'];
     $this->put(route('quizzes.update', $own['quiz']), $quizPayload + ['course_id' => $foreign->id])->assertForbidden();
     $this->put(route('quizzes.update', $own['quiz']), $quizPayload + [
         'course_id' => $local->id, 'lesson_id' => $other['lesson']->id,

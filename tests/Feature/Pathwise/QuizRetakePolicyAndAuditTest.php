@@ -39,6 +39,7 @@ function rpSetup(array $quizAttributes = []): array
         'course_id' => $course->id,
         'title' => 'Policy Quiz',
         'passing_score' => 50,
+        'questions_per_page' => 5,
         'is_published' => true,
     ], $quizAttributes));
 
@@ -322,7 +323,7 @@ test('several changed settings each get their own entry, with exact old and new 
     $this->actingAs(pathwiseUser('super_admin'))->put(route('quizzes.update', $quiz), rpAdminPayload($quiz, [
         'grading_method' => 'highest',
         'max_attempts' => '4',
-        'questions_per_page' => '',
+        'questions_per_page' => '1',
         'passing_score' => 75,
         'time_limit_minutes' => 20,
     ]))->assertSessionHasNoErrors();
@@ -330,7 +331,7 @@ test('several changed settings each get their own entry, with exact old and new 
     expect(rpQuizEntries($quiz)->map(fn ($entry) => [$entry->action, $entry->old_value, $entry->new_value])->all())->toBe([
         [AuditLog::QUIZ_GRADING_METHOD_CHANGED, 'lowest', 'highest'],
         [AuditLog::QUIZ_MAX_ATTEMPTS_CHANGED, 'unlimited', '4'],
-        [AuditLog::QUIZ_QUESTIONS_PER_PAGE_CHANGED, '5', 'all'],
+        [AuditLog::QUIZ_QUESTIONS_PER_PAGE_CHANGED, '5', '1'],
         [AuditLog::QUIZ_PASSING_SCORE_CHANGED, '50', '75'],
         [AuditLog::QUIZ_TIME_LIMIT_CHANGED, 'none', '20'],
     ]);
@@ -422,7 +423,7 @@ test('a teacher changing a published quiz in a draft course is audited too', fun
     $lesson = Lesson::create(['course_id' => $course->id, 'title' => 'Quiz lesson', 'lesson_type' => 'quiz',
         'lesson_order' => 1, 'is_preview' => false, 'is_published' => true]);
     $quiz = Quiz::create(['course_id' => $course->id, 'lesson_id' => $lesson->id, 'title' => 'Published quiz',
-        'passing_score' => 60, 'is_published' => true, 'grading_method' => 'highest']);
+        'passing_score' => 60, 'is_published' => true, 'grading_method' => 'highest', 'questions_per_page' => 5]);
     QuizQuestion::create(['quiz_id' => $quiz->id, 'question' => 'Q?', 'option_a' => 'a', 'option_b' => 'b',
         'correct_answer' => 'A', 'points' => 1]);
     $question = $quiz->questions()->first();
@@ -431,7 +432,7 @@ test('a teacher changing a published quiz in a draft course is audited too', fun
 
     $this->post(route('teacher.quiz.save', $lesson), [
         'revision' => $revision, 'title' => 'Published quiz', 'passing_score' => 60,
-        'questions_per_page' => '', 'max_attempts' => '', 'grading_method' => 'average',
+        'questions_per_page' => '5', 'max_attempts' => '', 'grading_method' => 'average',
         'questions' => [$question->id => ['question' => 'Q?', 'option_a' => 'a', 'option_b' => 'b',
             'option_c' => null, 'option_d' => null, 'correct_answer' => 'A', 'points' => 1]],
     ])->assertSessionHasNoErrors();
