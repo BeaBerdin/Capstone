@@ -5,12 +5,16 @@
     <main class="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <div class="mx-auto max-w-5xl space-y-6">
 
+            {{-- An activity lesson works like a lesson page: one "Back to course",
+                 here unless the lesson navigation below shows it. --}}
             <x-pw.form-header
                 :crumbs="$assignment->is_activity && $assignment->lesson ? [$assignment->course->title => route('student.learn.course', $assignment->course), 'Activity' => $assignment->lesson->title] : ['Assignments' => route('student.assignments.index'), $assignment->title => null]"
                 :title="$assignment->title"
                 :subtitle="$assignment->course?->title"
-                :back-url="route('student.assignments.index')"
-                back-label="Back to Assignments"
+                :back-url="$assignment->is_activity && $assignment->lesson
+                    ? (\App\Support\LessonNavigation::showsCourseLink($lessonNav ?? null) ? null : route('student.learn.course', $assignment->course))
+                    : route('student.assignments.index')"
+                :back-label="$assignment->is_activity && $assignment->lesson ? 'Back to course' : 'Back to Assignments'"
                 :required="false"
             />
 

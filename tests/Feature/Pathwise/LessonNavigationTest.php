@@ -77,7 +77,9 @@ test('a lesson shows "Previous" and "Next" in the published lesson order', funct
         ->assertSee('href="'.route('student.lesson.view', $first).'"', false)
         ->assertSee('Next: Subnetting')
         ->assertSee('href="'.route('student.lesson.view', $third).'"', false)
-        ->assertSee('data-test="lesson-nav-course"', false);
+        // With a Next item the course link is the page header's, not the nav's.
+        ->assertDontSee('data-test="lesson-nav-course"', false)
+        ->assertDontSee('data-test="lesson-nav-finish"', false);
 });
 
 test('unpublished lessons are skipped', function () {
@@ -227,7 +229,7 @@ test('a standalone assignment shows only Back to course', function () {
     $this->actingAs($student)
         ->get(route('student.assignments.show', $assignment))
         ->assertOk()
-        ->assertSee('data-test="lesson-nav-course"', false)
+        ->assertSee('data-test="lesson-nav-finish"', false)
         ->assertDontSee('data-test="lesson-nav-previous"', false)
         ->assertDontSee('data-test="lesson-nav-next"', false);
 });

@@ -306,7 +306,7 @@
                 BREADCRUMB
             ====================================================== --}}
 
-            <div class="mb-5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+            <nav aria-label="Breadcrumb" class="mb-5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
 
                 <a
                     href="{{ route('student.my-courses') }}"
@@ -327,7 +327,7 @@
                     Learn
                 </span>
 
-            </div>
+            </nav>
 
 
 

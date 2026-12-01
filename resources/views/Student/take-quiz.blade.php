@@ -58,8 +58,8 @@
         :crumbs="[$quiz->course->title => route('student.learn.course', $quiz->course), $quiz->title => null]"
         :title="$quiz->title"
         :subtitle="$quiz->course->title"
-        :back-url="route('student.learn.course', $quiz->course)"
-        back-label="Back to Course"
+        :back-url="\App\Support\LessonNavigation::showsCourseLink($lessonNav ?? null) ? null : route('student.learn.course', $quiz->course)"
+        back-label="Back to course"
         :required="false"
     />
 
@@ -293,12 +293,15 @@
                     Submit Quiz
                 </button>
 
-                <a
-                    href="{{ route('student.learn.course', $quiz->course) }}"
-                    class="sad-btn sad-btn-light border border-slate-200"
-                >
-                    Back to course
-                </a>
+                {{-- The lesson navigation below has the course link. --}}
+                @empty($lessonNav)
+                    <a
+                        href="{{ route('student.learn.course', $quiz->course) }}"
+                        class="sad-btn sad-btn-light border border-slate-200"
+                    >
+                        Back to course
+                    </a>
+                @endempty
             </div>
         </form>
 

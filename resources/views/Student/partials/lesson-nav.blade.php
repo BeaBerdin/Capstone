@@ -2,6 +2,11 @@
     Previous / next navigation for students (App\Support\LessonNavigation).
     $nav: previous, next, courseUrl, isLast, certificate.
     Stacked full-width buttons on phones; titles are truncated, never wrapped.
+
+    Each action appears once: "Previous: …" on the left; on the right
+    "Next: …" when there is a next item, otherwise ONE "Back to course".
+    Pages hide their own "Back to course" when this nav shows it
+    (App\Support\LessonNavigation::showsCourseLink()).
 --}}
 @php
     $btnBase = 'inline-flex min-h-12 w-full items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition sm:w-auto sm:max-w-xs';
@@ -17,11 +22,6 @@
                 <span class="min-w-0 truncate">Previous: {{ $nav['previous']['title'] }}</span>
             </a>
         @endif
-
-        <a href="{{ $nav['courseUrl'] }}" data-test="lesson-nav-course"
-           class="{{ $btnBase }} justify-center border border-slate-200 bg-white text-slate-600 hover:border-violet-200 hover:text-violet-700">
-            <span class="truncate">Back to course</span>
-        </a>
     </div>
 
     <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -40,7 +40,7 @@
                 <span class="min-w-0 truncate">Next: {{ $nav['next']['title'] }}</span>
                 <span aria-hidden="true" class="shrink-0">→</span>
             </a>
-        @elseif ($nav['isLast'])
+        @else
             @if ($nav['certificate'])
                 <a href="{{ $nav['certificate']['url'] }}" data-test="lesson-nav-certificate"
                    class="{{ $btnBase }} justify-center border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100">
@@ -48,7 +48,7 @@
                 </a>
             @endif
             <a href="{{ $nav['courseUrl'] }}" data-test="lesson-nav-finish"
-               class="{{ $btnBase }} justify-center bg-emerald-600 text-white hover:bg-emerald-700">
+               class="{{ $btnBase }} justify-center {{ $nav['isLast'] ? 'bg-emerald-600 text-white hover:bg-emerald-700' : 'border border-slate-200 bg-white text-slate-600 hover:border-violet-200 hover:text-violet-700' }}">
                 <span class="truncate">Back to course</span>
             </a>
         @endif

@@ -551,6 +551,9 @@
                 </div>
 
 
+                {{-- One "Back to course" per page: the lesson navigation at the
+                     bottom shows it on the last lesson, so this one is hidden there. --}}
+                @unless (! $isPreviewMode && \App\Support\LessonNavigation::showsCourseLink($lessonNav ?? null))
                 <a
                     href="{{ $isPreviewMode ? route('student.course.show', $course) : route('student.learn.course', $course) }}"
                     class="inline-flex h-11
@@ -578,8 +581,9 @@
                         <path d="m12 19-7-7 7-7"></path>
                     </svg>
 
-                    Back to Course
+                    Back to course
                 </a>
+                @endunless
 
             </div>
                 </div>

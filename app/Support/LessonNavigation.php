@@ -57,6 +57,17 @@ class LessonNavigation
     }
 
     /**
+     * True when the navigation itself ends with "Back to course" (no next
+     * item), so the page must not show another one.
+     *
+     * @param  array{next: ?array}|null  $nav
+     */
+    public static function showsCourseLink(?array $nav): bool
+    {
+        return $nav !== null && $nav['next'] === null;
+    }
+
+    /**
      * @return Collection<int, array{key: string, title: string, url: string, locked: bool, reason: ?string}>
      */
     private static function items(Course $course, int $studentId): Collection
