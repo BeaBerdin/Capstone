@@ -40,7 +40,9 @@ test('a valid certificate shows the status, student name, course and issue date'
     $this->get(route('certificates.verify', ['number' => 'PATH-2026-00123']))
         ->assertOk()
         ->assertSee('data-verification="valid"', false)
-        ->assertSee('Valid certificate')
+        ->assertSee('VERIFIED')
+        ->assertDontSee('NOT VALID')
+        ->assertSee('PATH-2026-00123')
         ->assertSee('Juan Dela Cruz')
         ->assertSee('Web Development Basics')
         ->assertSee('May 20, 2026');
@@ -60,8 +62,10 @@ test('a revoked certificate is shown as revoked', function () {
     $this->get(route('certificates.verify', ['number' => 'PATH-2026-00123']))
         ->assertOk()
         ->assertSee('data-verification="revoked"', false)
-        ->assertSee('This certificate has been revoked')
-        ->assertDontSee('Valid certificate');
+        ->assertSee('NOT VALID')
+        ->assertSee('has been revoked and is no longer valid')
+        ->assertDontSee('>VERIFIED<', false)
+        ->assertDontSee('Juan Dela Cruz');
 });
 
 test('an unknown number shows that no certificate was found', function () {
@@ -70,7 +74,8 @@ test('an unknown number shows that no certificate was found', function () {
     $this->get(route('certificates.verify', ['number' => 'PATH-2026-99999']))
         ->assertOk()
         ->assertSee('data-verification="not-found"', false)
-        ->assertSee('No certificate found')
+        ->assertSee('NOT VALID')
+        ->assertSee('No PATHWISE certificate has the number PATH-2026-99999.')
         ->assertDontSee('Juan Dela Cruz');
 });
 
@@ -122,4 +127,51 @@ test('the certificate PDF prints the verification address', function () {
 
     expect($html)->toContain('Verify at: '.route('certificates.verify'))
         ->not->toContain('Verify at: pathwise.test');
+});
+
+test('the QR code opens the public verification page for that certificate number, with no private data', function () {
+    $certificate = verifiableCertificate();
+
+    expect(App\Support\CertificateQr::url($certificate))
+        ->toBe(route('certificates.verify', ['number' => 'PATH-2026-00123']))
+        ->not->toContain('juan.private')
+        ->not->toContain('student');
+
+    // Scanning it (opening that address) shows VERIFIED without logging in.
+    $this->assertGuest();
+    $this->get(App\Support\CertificateQr::url($certificate))
+        ->assertOk()
+        ->assertSee('data-verification="valid"', false)
+        ->assertSee('VERIFIED');
+});
+
+test('the certificate PDF shows the QR code and still fits on one page', function () {
+    $certificate = verifiableCertificate();
+    $certificate->load(['student', 'course']);
+
+    $html = view('Student.certificate-pdf', [
+        'certificate' => $certificate,
+        'template' => CertificateSetting::current(),
+    ])->render();
+
+    expect($html)->toContain('src="data:image/png;base64,')->toContain('Scan to verify');
+
+    $png = base64_decode(Illuminate\Support\Str::between($html, 'data:image/png;base64,', '"'));
+    expect(getimagesizefromstring($png)[0])->toBeGreaterThan(100);
+
+    $pdf = Barryvdh\DomPDF\Facade\Pdf::loadHTML($html)->setPaper('a4', 'landscape')->output();
+    expect(preg_match_all('#/Type\s*/Page[^s]#', $pdf))->toBe(1);
+});
+
+test('the certificate page shows the QR code linking to the verification page', function () {
+    $certificate = verifiableCertificate();
+    App\Models\Enrollment::create(['student_id' => $certificate->student_id, 'course_id' => $certificate->course_id,
+        'status' => 'completed', 'enrolled_at' => now(), 'completed_at' => now(), 'progress_percentage' => 100]);
+
+    $this->actingAs($certificate->student)
+        ->get(route('student.certificate.view', $certificate))
+        ->assertOk()
+        ->assertSee('data-test="certificate-qr"', false)
+        ->assertSee('href="'.e(route('certificates.verify', ['number' => 'PATH-2026-00123'])).'"', false)
+        ->assertSee('aria-label="QR code to verify this certificate"', false);
 });

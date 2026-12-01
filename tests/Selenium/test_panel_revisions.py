@@ -132,3 +132,10 @@ def test_sequential_lessons_lock_later_lessons_and_block_direct_urls(driver, wai
     driver.get(url(f"/quiz/{fixture('quizzes', 'a')}/take"))
     notice = wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, '[data-test="course-error"]')))
     assert "/learn/" in driver.current_url and "This quiz is locked" in notice.text
+
+
+def test_certificate_verification_page_is_public_and_says_not_valid_for_unknown(driver, wait):
+    driver.delete_all_cookies()
+    driver.get(url("/verify-certificate?number=PATH-1999-00000"))
+    result = wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, '[data-verification="not-found"]')))
+    assert "NOT VALID" in result.text and "/login" not in driver.current_url

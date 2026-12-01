@@ -113,7 +113,7 @@
                     <!-- Footer -->
                     <div>
 
-                        <div class="mx-auto mt-6 grid max-w-3xl grid-cols-1 gap-4 sm:mt-0 sm:grid-cols-2 sm:gap-8">
+                        <div class="mx-auto mt-6 grid max-w-3xl grid-cols-1 items-start gap-4 sm:mt-0 sm:grid-cols-3 sm:gap-8">
 
                             <div>
                                 <p class="text-xs uppercase tracking-wide text-gray-500">
@@ -128,6 +128,13 @@
                                     Verify this certificate at: {{ route('certificates.verify') }}
                                 </p>
                             </div>
+
+                            {{-- Scan to open the public verification page for this certificate. --}}
+                            <a href="{{ \App\Support\CertificateQr::url($certificate) }}" target="_blank" rel="noopener"
+                               class="mx-auto flex flex-col items-center" data-test="certificate-qr">
+                                <span class="block rounded-lg border border-purple-100 bg-white p-1">{!! \App\Support\CertificateQr::svg($certificate, 104) !!}</span>
+                                <span class="mt-1 text-xs text-gray-500">Scan to verify</span>
+                            </a>
 
                             <div>
                                 <p class="text-xs uppercase tracking-wide text-gray-500">

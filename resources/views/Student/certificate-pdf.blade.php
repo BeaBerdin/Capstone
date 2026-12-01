@@ -84,7 +84,7 @@
         }
 
         .details td {
-            width: 50%;
+            width: 38%;
             text-align: center;
             /* Top-align both cells; the certificate-number cell has an extra
                "Verify at" line, which pushed "Date Issued" lower. */
@@ -110,6 +110,22 @@
             color: #9ca3af;
             font-size: 9px;
             margin-top: 3px;
+        }
+
+        /* Scan to open the public verification page (VERIFIED / NOT VALID). */
+        .details td.qr {
+            width: 24%;
+        }
+
+        .details .qr img {
+            width: 78px;
+            height: 78px;
+        }
+
+        .details .qr-caption {
+            color: #6b7280;
+            font-size: 8px;
+            margin-top: 1px;
         }
 
         .signature {
@@ -177,6 +193,11 @@
                         <div class="heading">Certificate Number</div>
                         <div class="value">{{ $certificate->certificate_number }}</div>
                         <div class="verify">Verify at: {{ route('certificates.verify') }}</div>
+                    </td>
+
+                    <td class="qr">
+                        <img src="{{ \App\Support\CertificateQr::pngDataUri($certificate) }}" alt="Scan to verify">
+                        <div class="qr-caption">Scan to verify</div>
                     </td>
 
                     <td>
