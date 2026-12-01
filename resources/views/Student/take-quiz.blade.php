@@ -6,11 +6,14 @@
     Controller: QuizController@take (shows the quiz) and @submit (grades it).
 
     Time limit (Manuscript Table 13: time_limit_minutes):
-    - $secondsRemaining comes from the server, so refreshing the page does
-      not reset the timer.
-    - When the countdown reaches zero the answers are submitted automatically.
-    - The server checks the time again on submit, so the limit cannot be
-      bypassed in the browser.
+    - A timed attempt is stored in the database (App\Support\QuizAttempts):
+      $secondsRemaining comes from its fixed deadline, so refreshing, another
+      tab or clearing cookies does not reset the timer.
+    - Answers are autosaved while the student works and restored on refresh.
+    - When the countdown reaches zero the answers are submitted automatically
+      (timed_out=1). If the student never comes back, the attempt is
+      finalized on their next quiz or course page load (or by the scheduler):
+      the saved answers are graded, or 0% is recorded, per the quiz setting.
 --}}
 
 @php
@@ -26,6 +29,9 @@
     // Average/Lowest: retakes close once the grade is a pass (QuizGrade).
     $retakeClosed = ($retakeClosed ?? false) && ! $attemptsExhausted;
     $attemptToken = $attemptToken ?? null;
+    // Timed attempts: answers saved so far, and what happens at 0:00.
+    $savedAnswers = $savedAnswers ?? [];
+    $timeoutBehavior = $timeoutBehavior ?? null;
 
     // Questions per page: null = all on one page (unchanged for existing
     // quizzes). chunk() keeps each question's position for its number.
@@ -134,6 +140,18 @@
                 {{ sprintf('%02d:%02d', intdiv($secondsRemaining, 60), $secondsRemaining % 60) }}
             </span>
         </div>
+
+        <p class="-mt-3 flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-slate-500" data-test="timeout-notice">
+            <span>
+                @if($timeoutBehavior === \App\Models\Quiz::TIMEOUT_ZERO)
+                    When time runs out, this attempt is recorded as 0%. Submit before the timer ends.
+                @else
+                    When time runs out, your saved answers are submitted automatically.
+                @endif
+                Refreshing or closing this page does not stop the timer.
+            </span>
+            <span id="quizAutosaveStatus" class="font-medium text-slate-500" aria-live="polite">Answers are saved as you go.</span>
+        </p>
     @endif
 
     {{-- QUESTIONS --}}
@@ -186,10 +204,15 @@
             action="{{ route('student.quiz.submit', $quiz) }}"
             method="POST"
             class="space-y-4"
+            @if($hasTimeLimit) data-autosave-url="{{ route('student.quiz.autosave', $quiz) }}" @endif
         >
             @csrf
             @if($attemptToken)
                 <input type="hidden" name="attempt_token" value="{{ $attemptToken }}">
+            @endif
+            @if($hasTimeLimit)
+                {{-- Set to 1 by the countdown at 0:00. --}}
+                <input type="hidden" name="timed_out" value="0" id="quizTimedOut">
             @endif
 
             {{--
@@ -224,7 +247,7 @@
                                         name="question_{{ $question->id }}"
                                         value="{{ $letter }}"
                                         class="mt-0.5 border-slate-300 text-violet-600 focus:ring-violet-500"
-                                        @checked(old('question_' . $question->id) === $letter)
+                                        @checked(old('question_' . $question->id, $savedAnswers[$question->id] ?? null) === $letter)
                                     >
                                     <span>
                                         <span class="font-semibold">{{ $letter }}.</span>
@@ -335,6 +358,81 @@
 
         let submitting = false;
 
+        // Timed attempts: save the answers while the student works, so time
+        // running out (or a closed page) keeps them.
+        const autosaveUrl = form.dataset.autosaveUrl;
+        const autosaveStatus = document.getElementById('quizAutosaveStatus');
+        const tokenInput = form.querySelector('input[name="attempt_token"]');
+        const csrfInput = form.querySelector('input[name="_token"]');
+        let saveTimer = null;
+        let saving = false;
+        let saveAgain = false;
+
+        function collectAnswers() {
+            const answers = {};
+
+            form.querySelectorAll('input[type=radio]:checked').forEach(function (input) {
+                answers[input.name.replace('question_', '')] = input.value;
+            });
+
+            return answers;
+        }
+
+        function setSaveStatus(text) {
+            if (autosaveStatus) {
+                autosaveStatus.textContent = text;
+            }
+        }
+
+        function saveAnswers() {
+            if (!autosaveUrl || !tokenInput || submitting) {
+                return;
+            }
+
+            if (saving) {
+                saveAgain = true;
+                return;
+            }
+
+            saving = true;
+            setSaveStatus('Saving...');
+
+            fetch(autosaveUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                keepalive: true,
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfInput ? csrfInput.value : '',
+                },
+                body: JSON.stringify({ attempt_token: tokenInput.value, answers: collectAnswers() }),
+            })
+                .then(function (response) {
+                    setSaveStatus(response.ok ? 'Answers saved.' : 'Answers could not be saved.');
+                })
+                .catch(function () {
+                    setSaveStatus('Answers could not be saved. Check your connection.');
+                })
+                .finally(function () {
+                    saving = false;
+
+                    if (saveAgain) {
+                        saveAgain = false;
+                        saveAnswers();
+                    }
+                });
+        }
+
+        if (autosaveUrl) {
+            form.addEventListener('change', function (event) {
+                if (event.target.matches('input[type=radio]')) {
+                    clearTimeout(saveTimer);
+                    saveTimer = setTimeout(saveAnswers, 400);
+                }
+            });
+        }
+
         function lockForm() {
             submitting = true;
 
@@ -402,6 +500,12 @@
                 clearInterval(timer);
 
                 if (!submitting) {
+                    const timedOut = document.getElementById('quizTimedOut');
+
+                    if (timedOut) {
+                        timedOut.value = '1';
+                    }
+
                     lockForm();
                     form.submit(); // skips the "unanswered" confirmation
                 }

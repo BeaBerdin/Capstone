@@ -4,6 +4,7 @@ use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\LessonProgress;
 use App\Models\Quiz;
+use App\Models\QuizAttempt;
 use App\Models\QuizQuestion;
 use App\Models\QuizResult;
 use App\Support\CertificateEligibility;
@@ -562,10 +563,10 @@ test('a paginated timed quiz keeps the countdown and the automatic submission fo
         ->assertSee('10:00')
         ->assertSee('form.submit()', false);
 
-    expect(session('quiz_attempts.'.$quiz->id.'.started_at'))->toBeInt()
+    expect(QuizAttempt::where('quiz_id', $quiz->id)->sole()->status)->toBe(QuizAttempt::IN_PROGRESS)
         ->and(qsDom($response->getContent())->query('//form[@id="quizForm"]//*[@data-quiz-page]')->length)->toBe(3);
 
-    $this->actingAs($student)->post(route('student.quiz.submit', $quiz), qsAnswers($quiz, 3));
+    $this->actingAs($student)->post(route('student.quiz.submit', $quiz), qsAnswers($quiz, 3) + ['attempt_token' => $response->viewData('attemptToken')]);
     expect(QuizResult::where('quiz_id', $quiz->id)->count())->toBe(1);
 });
 
@@ -605,9 +606,10 @@ test('a finite limit blocks starting and submitting after the last attempt', fun
         'lesson_order' => 1, 'is_preview' => false, 'is_published' => true]);
     LessonProgress::create(['student_id' => $student->id, 'lesson_id' => $lesson->id, 'status' => 'completed', 'completed_at' => now()]);
 
+    $token = null;
     foreach ([1, 2] as $attempt) {
-        $this->actingAs($student)->get(route('student.quiz.take', $quiz))->assertSee('Attempt '.$attempt.' of 2');
-        $this->actingAs($student)->post(route('student.quiz.submit', $quiz), qsAnswers($quiz, 0))
+        $token = $this->actingAs($student)->get(route('student.quiz.take', $quiz))->assertSee('Attempt '.$attempt.' of 2')->viewData('attemptToken');
+        $this->actingAs($student)->post(route('student.quiz.submit', $quiz), qsAnswers($quiz, 0) + ['attempt_token' => $token])
             ->assertSessionHas('success', fn ($message) => str_contains($message, 'Attempts left: '.(2 - $attempt).' of 2.'));
     }
 
@@ -618,13 +620,14 @@ test('a finite limit blocks starting and submitting after the last attempt', fun
         ->assertSee('Attempts used: 2 of 2')
         ->assertDontSee('id="quizForm"', false)
         ->assertDontSee('Time remaining');
-    expect(session('quiz_attempts.'.$quiz->id.'.started_at'))->toBeNull();
+    expect(QuizAttempt::where('quiz_id', $quiz->id)->where('status', QuizAttempt::IN_PROGRESS)->exists())->toBeFalse();
 
     // Cannot submit, even with a forged or replayed request.
-    session(['quiz_attempts.'.$quiz->id.'.started_at' => now()->getTimestamp()]);
-    $this->actingAs($student)->post(route('student.quiz.submit', $quiz), qsAnswers($quiz, 2))
+    $this->actingAs($student)->post(route('student.quiz.submit', $quiz), qsAnswers($quiz, 2) + ['attempt_token' => str_repeat('f', 40)])
         ->assertRedirect(route('student.quiz.take', $quiz))
-        ->assertSessionHas('error', 'You have used all 2 attempts for this quiz, so this submission was not recorded.');
+        ->assertSessionHas('error');
+    $this->actingAs($student)->post(route('student.quiz.submit', $quiz), qsAnswers($quiz, 2) + ['attempt_token' => $token])
+        ->assertSessionHas('success', 'This quiz attempt was already submitted.');
 
     expect(QuizResult::where('quiz_id', $quiz->id)->count())->toBe(2);
 
@@ -678,20 +681,21 @@ test('the database refuses a second result for the same attempt token', function
     expect(QuizResult::where('quiz_id', $quiz->id)->count())->toBe(3);
 });
 
-test('an over-time submission is still not recorded and does not use an attempt', function () {
+test('an over-time submission now counts as one timed-out attempt (the timer correction)', function () {
     [$student, $quiz] = qsSetup(['max_attempts' => 1, 'time_limit_minutes' => 1, 'grading_method' => 'highest']);
 
-    $this->actingAs($student)->get(route('student.quiz.take', $quiz));
+    $token = $this->actingAs($student)->get(route('student.quiz.take', $quiz))->viewData('attemptToken');
     $this->travel(5)->minutes();
 
-    $this->actingAs($student)->post(route('student.quiz.submit', $quiz), qsAnswers($quiz, 2))
-        ->assertSessionHas('error', fn ($message) => str_contains($message, 'was not recorded'));
+    $this->actingAs($student)->post(route('student.quiz.submit', $quiz), qsAnswers($quiz, 2) + ['attempt_token' => $token])
+        ->assertSessionHas('success', fn ($message) => str_starts_with($message, 'Time ran out'));
 
-    expect(QuizResult::where('quiz_id', $quiz->id)->count())->toBe(0);
+    expect(QuizResult::where('quiz_id', $quiz->id)->sole()->completion_type)->toBe(QuizResult::COMPLETION_TIMEOUT_AUTO_SUBMIT);
 
+    // The one allowed attempt is used: waiting out the timer is no free retry.
     $this->actingAs($student)->get(route('student.quiz.take', $quiz))->assertOk()
-        ->assertSee('Attempt 1 of 1')
-        ->assertSee('id="quizForm"', false);
+        ->assertSee('data-test="quiz-no-attempts"', false)
+        ->assertDontSee('id="quizForm"', false);
 });
 
 test('the attempt limit is enforced against saved attempts made before the limit was set', function () {

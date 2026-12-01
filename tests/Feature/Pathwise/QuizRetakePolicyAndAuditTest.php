@@ -6,6 +6,7 @@ use App\Models\Enrollment;
 use App\Models\Lesson;
 use App\Models\LessonProgress;
 use App\Models\Quiz;
+use App\Models\QuizAttempt;
 use App\Models\QuizQuestion;
 use App\Models\QuizResult;
 use App\Support\CertificateEligibility;
@@ -125,8 +126,8 @@ test('highest: passing does not block another attempt', function () {
 test('average and lowest: passing closes the quiz to further attempts', function (string $method) {
     [$student, $quiz] = rpSetup(['grading_method' => $method, 'time_limit_minutes' => 10]);
 
-    $this->actingAs($student)->get(route('student.quiz.take', $quiz));
-    rpSubmit($this, $student, $quiz, 2)->assertSessionHas('success');
+    $token = $this->actingAs($student)->get(route('student.quiz.take', $quiz))->viewData('attemptToken');
+    rpSubmit($this, $student, $quiz, 2, $token)->assertSessionHas('success');
 
     // Cannot start: no form, no timer, no token, a clear explanation.
     $response = $this->actingAs($student)->get(route('student.quiz.take', $quiz))->assertOk()
@@ -136,11 +137,13 @@ test('average and lowest: passing closes the quiz to further attempts', function
         ->assertDontSee('id="quizForm"', false)
         ->assertDontSee('Time remaining');
     expect($response->viewData('attemptToken'))->toBeNull()
-        ->and(session('quiz_attempts.'.$quiz->id.'.started_at'))->toBeNull();
+        ->and(QuizAttempt::where('quiz_id', $quiz->id)->count())->toBe(1);
 
-    // Cannot submit through a direct request either, even with a forged
-    // timer session (the check runs where the attempt is recorded).
-    session(['quiz_attempts.'.$quiz->id.'.started_at' => now()->getTimestamp()]);
+    // Cannot submit through a direct request either. A timed quiz needs a
+    // started attempt and none can start; on the untimed path the policy
+    // is checked where the attempt is recorded.
+    rpSubmit($this, $student, $quiz, 0, str_repeat('f', 40))->assertSessionHas('error');
+    $quiz->update(['time_limit_minutes' => null]);
     rpSubmit($this, $student, $quiz, 0)
         ->assertRedirect(route('student.quiz.take', $quiz))
         ->assertSessionHas('error', fn ($message) => str_contains($message, 'retakes are closed and this submission was not recorded'));

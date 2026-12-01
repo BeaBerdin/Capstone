@@ -605,6 +605,11 @@ Route::middleware('role:student')->group(function () {
     Route::post('/quiz/{quiz}/submit', [QuizController::class, 'submit'])
         ->name('student.quiz.submit');
 
+    // Saves a timed attempt's answers while the student works.
+    Route::post('/quiz/{quiz}/autosave', [QuizController::class, 'autosave'])
+        ->middleware('throttle:120,1')
+        ->name('student.quiz.autosave');
+
     Route::get('/student/learning-paths', [LearningPathController::class, 'studentIndex'])
         ->name('student.learning-paths');
 

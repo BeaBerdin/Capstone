@@ -21,6 +21,8 @@
     $selectedPerPage = (string) old('questions_per_page', $quiz?->questions_per_page);
     $selectedAttempts = (string) old('max_attempts', $quiz?->max_attempts);
     $selectedGrading = (string) old('grading_method', $legacyGrading ? '' : ($quiz?->grading_method ?? ''));
+    // New and older quizzes: submit the saved answers (the default).
+    $selectedTimeout = (string) old('timeout_behavior', $quiz?->exists ? $quiz->timeoutBehavior() : \App\Models\Quiz::TIMEOUT_AUTO_SUBMIT);
 @endphp
 
 <div class="space-y-5" data-test="quiz-settings-fields">
@@ -77,12 +79,38 @@
                     <span>
                         <span class="block text-sm font-semibold text-slate-800">{{ $option['label'] }}</span>
                         <span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ $option['description'] }}</span>
+                        @if (! empty($option['warning']))
+                            <span class="mt-1 block text-xs font-medium leading-5 text-amber-700" data-test="grading-warning-{{ $method }}">{{ $option['warning'] }}</span>
+                        @endif
                     </span>
                 </label>
             @endforeach
         </div>
 
         @error('grading_method')
+            <p class="mt-1.5 text-xs font-medium text-rose-600" role="alert">{{ $message }}</p>
+        @enderror
+    </fieldset>
+
+    <fieldset>
+        <legend class="block text-sm font-semibold text-slate-800">When time runs out</legend>
+        <p class="mt-1 text-xs text-slate-500">Applies only when the quiz has a time limit. Answers are saved while the student works.</p>
+
+        <div class="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            @foreach (\App\Support\QuizSettings::TIMEOUT_BEHAVIORS as $behavior => $option)
+                <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 transition hover:border-violet-200 has-[:checked]:border-violet-400 has-[:checked]:bg-violet-50">
+                    <input type="radio" name="timeout_behavior" value="{{ $behavior }}"
+                           class="mt-0.5 border-slate-300 text-violet-600 focus:ring-violet-500"
+                           @checked($selectedTimeout === $behavior) @disabled($disabled)>
+                    <span>
+                        <span class="block text-sm font-semibold text-slate-800">{{ $option['label'] }}</span>
+                        <span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ $option['description'] }}</span>
+                    </span>
+                </label>
+            @endforeach
+        </div>
+
+        @error('timeout_behavior')
             <p class="mt-1.5 text-xs font-medium text-rose-600" role="alert">{{ $message }}</p>
         @enderror
     </fieldset>

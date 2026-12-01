@@ -38,3 +38,10 @@ Schedule::command('backup:run')
 Schedule::command('backup:clean')
     ->dailyAt('03:00')
     ->withoutOverlapping();
+
+// Every minute: finalize timed quiz attempts whose time ran out while the
+// student was away. Optional: the same happens when the student next opens
+// the quiz or the course, so this only makes grades current sooner.
+Schedule::command('quiz-attempts:finalize-expired')
+    ->everyMinute()
+    ->withoutOverlapping();

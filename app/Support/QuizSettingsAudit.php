@@ -30,6 +30,7 @@ final class QuizSettingsAudit
         'questions_per_page' => AuditLog::QUIZ_QUESTIONS_PER_PAGE_CHANGED,
         'passing_score' => AuditLog::QUIZ_PASSING_SCORE_CHANGED,
         'time_limit_minutes' => AuditLog::QUIZ_TIME_LIMIT_CHANGED,
+        'timeout_behavior' => AuditLog::QUIZ_TIMEOUT_BEHAVIOR_CHANGED,
     ];
 
     /**
@@ -89,6 +90,7 @@ final class QuizSettingsAudit
             AuditLog::QUIZ_QUESTIONS_PER_PAGE_CHANGED => $value === 'all' ? 'All' : $value,
             AuditLog::QUIZ_PASSING_SCORE_CHANGED => $value.'%',
             AuditLog::QUIZ_TIME_LIMIT_CHANGED => $value === 'none' ? 'No time limit' : $value.' min',
+            AuditLog::QUIZ_TIMEOUT_BEHAVIOR_CHANGED => QuizSettings::TIMEOUT_BEHAVIORS[$value]['label'] ?? $value,
             default => $value,
         };
     }
@@ -109,6 +111,8 @@ final class QuizSettingsAudit
             'questions_per_page' => $number($read('questions_per_page'), 'all'),
             'passing_score' => (string) (int) $read('passing_score'),
             'time_limit_minutes' => $number($read('time_limit_minutes'), 'none'),
+            // NULL only on a quiz not yet saved: the column default applies.
+            'timeout_behavior' => (string) $read('timeout_behavior') === Quiz::TIMEOUT_ZERO ? Quiz::TIMEOUT_ZERO : Quiz::TIMEOUT_AUTO_SUBMIT,
         ];
     }
 }

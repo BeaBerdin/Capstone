@@ -57,6 +57,8 @@ class AuditLog extends Model
 
     public const QUIZ_TIME_LIMIT_CHANGED = 'quiz.time_limit_changed';
 
+    public const QUIZ_TIMEOUT_BEHAVIOR_CHANGED = 'quiz.timeout_behavior_changed';
+
     /** Labels for the Audit Log page and its filter. */
     public const ACTIONS = [
         self::ROLE_CHANGED => 'Role changed',
@@ -73,6 +75,7 @@ class AuditLog extends Model
         self::QUIZ_QUESTIONS_PER_PAGE_CHANGED => 'Quiz questions per page changed',
         self::QUIZ_PASSING_SCORE_CHANGED => 'Quiz passing score changed',
         self::QUIZ_TIME_LIMIT_CHANGED => 'Quiz time limit changed',
+        self::QUIZ_TIMEOUT_BEHAVIOR_CHANGED => 'Quiz timeout behavior changed',
     ];
 
     protected $fillable = [

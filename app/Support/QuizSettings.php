@@ -34,6 +34,19 @@ final class QuizSettings
         Quiz::GRADING_LOWEST => [
             'label' => 'Lowest',
             'description' => "Uses the student's lowest score across submitted attempts.",
+            'warning' => "One failed or timed-out attempt means the quiz can't be passed.",
+        ],
+    ];
+
+    /** What happens when time runs out on a timed quiz. */
+    public const TIMEOUT_BEHAVIORS = [
+        Quiz::TIMEOUT_AUTO_SUBMIT => [
+            'label' => 'Submit saved answers',
+            'description' => "The student's saved answers are graded; unanswered questions score zero.",
+        ],
+        Quiz::TIMEOUT_ZERO => [
+            'label' => 'Score zero',
+            'description' => 'The attempt is recorded as 0%.',
         ],
     ];
 
@@ -46,6 +59,9 @@ final class QuizSettings
             'questions_per_page' => ['nullable', 'integer', Rule::in(self::QUESTIONS_PER_PAGE)],
             'max_attempts' => ['nullable', 'integer', 'min:1', 'max:'.self::MAX_ATTEMPTS],
             'grading_method' => ['required', 'string', Rule::in(array_keys(self::GRADING_METHODS))],
+            // Left out of a request = the quiz keeps its current behavior
+            // (auto_submit for new and older quizzes).
+            'timeout_behavior' => ['nullable', 'string', Rule::in(array_keys(self::TIMEOUT_BEHAVIORS))],
         ];
     }
 
@@ -64,6 +80,7 @@ final class QuizSettings
                 ? 'Choose Highest, Average or Lowest for this quiz. Until a choice is saved, it keeps grading by the latest attempt.'
                 : 'Choose how this quiz is graded: Highest, Average or Lowest.',
             'grading_method.in' => 'Choose Highest, Average or Lowest.',
+            'timeout_behavior.in' => 'Choose what happens when time runs out: submit saved answers or score zero.',
         ];
     }
 
@@ -71,7 +88,7 @@ final class QuizSettings
      * The validated settings as quiz attributes.
      *
      * @param  array<string, mixed>  $validated
-     * @return array{questions_per_page: ?int, max_attempts: ?int, grading_method: string}
+     * @return array{questions_per_page: ?int, max_attempts: ?int, grading_method: string, timeout_behavior?: string}
      */
     public static function values(array $validated): array
     {
@@ -79,6 +96,8 @@ final class QuizSettings
             'questions_per_page' => filled($validated['questions_per_page'] ?? null) ? (int) $validated['questions_per_page'] : null,
             'max_attempts' => filled($validated['max_attempts'] ?? null) ? (int) $validated['max_attempts'] : null,
             'grading_method' => (string) $validated['grading_method'],
-        ];
+        ] + (filled($validated['timeout_behavior'] ?? null)
+            ? ['timeout_behavior' => (string) $validated['timeout_behavior']]
+            : []);
     }
 }

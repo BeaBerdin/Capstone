@@ -24,6 +24,12 @@ class Quiz extends Model
 
     public const GRADING_LOWEST = 'lowest';
 
+    /** When time runs out on a timed attempt: grade the saved answers. */
+    public const TIMEOUT_AUTO_SUBMIT = 'auto_submit';
+
+    /** When time runs out on a timed attempt: record 0%. */
+    public const TIMEOUT_ZERO = 'zero';
+
     protected $fillable = [
         'course_id',
         'lesson_id',
@@ -34,6 +40,7 @@ class Quiz extends Model
         'questions_per_page',
         'max_attempts',
         'grading_method',
+        'timeout_behavior',
         'is_published',
     ];
 
@@ -61,6 +68,20 @@ class Quiz extends Model
     public function usesLegacyGrading(): bool
     {
         return $this->gradingMethod() === self::GRADING_LATEST;
+    }
+
+    /** auto_submit (the default, also for every older quiz) or zero. */
+    public function timeoutBehavior(): string
+    {
+        return $this->timeout_behavior === self::TIMEOUT_ZERO ? self::TIMEOUT_ZERO : self::TIMEOUT_AUTO_SUBMIT;
+    }
+
+    /** The time limit in minutes, or null for an untimed quiz. */
+    public function timeLimitMinutes(): ?int
+    {
+        $minutes = (int) $this->time_limit_minutes;
+
+        return $minutes > 0 ? $minutes : null;
     }
 
     /** The attempt limit, or null when attempts are unlimited. */

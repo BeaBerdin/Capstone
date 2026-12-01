@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Support\LessonNavigation;
 use App\Support\CertificateEligibility;
+use App\Support\QuizAttempts;
 use App\Support\QuizGrading;
 use App\Models\Lesson;
 use App\Models\Course;
@@ -309,6 +310,14 @@ class LessonController extends Controller
             $course
         );
 
+        // Timed quiz attempts whose time ran out are finalized first (saved
+        // answers or 0%), so grades, progress and the certificate below are
+        // current even when the scheduler is not running.
+        QuizAttempts::finalizeExpired(
+            (int) auth()->id(),
+            Quiz::where('course_id', $course->id)->pluck('id')->all()
+        );
+
         // Certificate state for the course page: the issued certificate, or
         // why it is still locked (e.g. an activity waiting to be graded).
         $certificate = Certificate::query()
@@ -348,6 +357,12 @@ class LessonController extends Controller
     {
         $this->ensureStudentCanAccessLesson(
             $lesson
+        );
+
+        // Timed quiz attempts whose time ran out are finalized first.
+        QuizAttempts::finalizeExpired(
+            (int) auth()->id(),
+            Quiz::where('course_id', $lesson->course_id)->pluck('id')->all()
         );
 
         if ($lesson->lesson_type === 'text') {
