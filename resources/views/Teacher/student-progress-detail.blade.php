@@ -28,6 +28,13 @@
         data-test="student-progress-detail"
     />
 
+    @if (session('success'))
+        <div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800" role="status" data-test="progress-success">{{ session('success') }}</div>
+    @endif
+    @if (session('error'))
+        <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800" role="alert" data-test="progress-error">{{ session('error') }}</div>
+    @endif
+
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <x-pw.stat-card label="Course progress" :value="$progress.'%'" />
         <x-pw.stat-card label="Lessons completed" :value="$completedLessons.' / '.$lessonCount" />
@@ -102,6 +109,69 @@
             </ol>
         @endif
     </x-pw.card>
+
+    @if ($quizAttempts->isNotEmpty())
+        <x-pw.card title="Quiz attempts" subtitle="Attempts used per quiz. A student who used every attempt can be given one more." flush>
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-160 text-left text-sm" data-test="quiz-attempts-table">
+                    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        <tr>
+                            <th scope="col" class="px-5 py-3">Quiz</th>
+                            <th scope="col" class="px-5 py-3">Attempts used</th>
+                            <th scope="col" class="px-5 py-3">Grade</th>
+                            <th scope="col" class="px-5 py-3"><span class="sr-only">Action</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($quizAttempts as $row)
+                            @php
+                                $quiz = $row['quiz'];
+                                $grade = $row['grade'];
+                            @endphp
+                            <tr class="border-t border-slate-100" data-test="quiz-attempts-row" data-quiz-id="{{ $quiz->id }}">
+                                <td class="px-5 py-3 font-medium text-slate-900">{{ $quiz->title }}</td>
+                                <td class="px-5 py-3 text-slate-700">
+                                    {{ $grade->attemptsUsed }} of {{ $grade->maxAttempts ?? 'unlimited' }}
+                                    @if ($row['extra'] > 0)
+                                        <span class="block text-xs text-slate-500" data-test="extra-attempts">Includes {{ $row['extra'] }} extra {{ \Illuminate\Support\Str::plural('attempt', $row['extra']) }} granted</span>
+                                    @endif
+                                </td>
+                                <td class="px-5 py-3">
+                                    <x-pw.badge :tone="$grade->passed() ? 'success' : 'danger'">{{ $grade->scoreLabel }}: {{ rtrim(rtrim(number_format($grade->percentage, 2), '0'), '.') }}% · {{ $grade->passed() ? 'Passed' : 'Failed' }}</x-pw.badge>
+                                </td>
+                                <td class="px-5 py-3 text-right">
+                                    @if ($row['blocker'] === null)
+                                        <form method="POST" action="{{ route('quiz-attempt-grants.store', [$course, $student, $quiz]) }}" data-test="grant-extra-attempt-form"
+                                            onsubmit="
+                                                event.preventDefault();
+                                                const form = this;
+                                                window.pwDialog.prompt({{ \Illuminate\Support\Js::from('Give '.$student->name.' one more attempt on “'.$quiz->title.'”? Only this student’s limit changes; the quiz settings stay the same. Reason (optional):') }}, {
+                                                    title: 'Grant 1 extra attempt', confirmText: 'Grant attempt', tone: 'primary',
+                                                    multiline: true, optional: true, maxLength: 500,
+                                                    placeholder: 'e.g. Connection dropped during the quiz',
+                                                }).then((reason) => {
+                                                    if (reason === null) { return; }
+                                                    form.querySelector('input[name=reason]').value = reason;
+                                                    HTMLFormElement.prototype.submit.call(form);
+                                                });
+                                            ">
+                                            @csrf
+                                            <input type="hidden" name="reason" value="">
+                                            <button type="submit" class="inline-flex items-center rounded-lg bg-violet-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-violet-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-2" data-test="grant-extra-attempt">Grant 1 extra attempt</button>
+                                        </form>
+                                    @elseif ($row['blocker'] === \App\Support\QuizAttemptGrants::RETAKE_CLOSED)
+                                        <span class="text-xs text-slate-500" data-test="grant-not-available">Passed; retakes closed ({{ strtolower($grade->scoreLabel) }})</span>
+                                    @elseif ($row['blocker'] === \App\Support\QuizAttemptGrants::ATTEMPTS_LEFT)
+                                        <span class="text-xs text-slate-500">{{ $grade->attemptsLeft() }} {{ \Illuminate\Support\Str::plural('attempt', (int) $grade->attemptsLeft()) }} left</span>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </x-pw.card>
+    @endif
 
     <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <x-pw.card title="Quiz results" flush>

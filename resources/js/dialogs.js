@@ -8,6 +8,7 @@
  *   pwDialog.alert(message, { title, confirmText, tone })               -> undefined
  *   pwDialog.prompt(message, { title, confirmText, placeholder, value,
  *                              multiline, minLength, minLengthMessage,
+ *                              optional (an empty answer is allowed),
  *                              readonly })                              -> string | null
  *   tone: 'primary' (default), 'danger' or 'success'.
  *
@@ -100,7 +101,7 @@ function open(kind, message, options = {}) {
             if (kind === 'prompt' && !options.readonly) {
                 const value = field.value.trim();
                 const min = options.minLength || 0;
-                if (value.length < Math.max(min, 1)) {
+                if (!(options.optional && value.length === 0) && value.length < Math.max(min, 1)) {
                     event.preventDefault();
                     error.textContent = options.minLengthMessage || (min > 1 ? `Please write at least ${min} characters.` : 'Please enter a value.');
                     error.classList.remove('hidden');

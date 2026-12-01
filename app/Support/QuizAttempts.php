@@ -128,8 +128,9 @@ final class QuizAttempts
                 $results = self::lockResults($quiz, $studentId);
                 $settings = self::currentSettings($quiz);
 
-                // Reserve a slot: no new attempt once the limit is used up.
-                $limit = $settings->attemptLimit();
+                // Reserve a slot: no new attempt once the limit (plus any
+                // extra attempts granted to this student) is used up.
+                $limit = self::limitAfterLocks($settings, $studentId);
                 if ($limit !== null && $results->count() >= $limit) {
                     return ['limit_reached', null];
                 }
@@ -248,7 +249,7 @@ final class QuizAttempts
                 if ($attempt === null) {
                     $settings = self::currentSettings($quiz);
 
-                    $limit = $settings->attemptLimit();
+                    $limit = self::limitAfterLocks($settings, $studentId);
                     if ($limit !== null && $results->count() >= $limit) {
                         return ['limit_reached', null];
                     }
@@ -363,6 +364,18 @@ final class QuizAttempts
             ->where('quiz_id', $quiz->id)
             ->lockForUpdate()
             ->get(['id', 'attempt_token', 'percentage', 'remarks', 'completed_at']);
+    }
+
+    /**
+     * The student's attempt limit, read after the enrollment lock. A grant
+     * (QuizAttemptGrants::grant) takes the same lock, so it is either fully
+     * visible here or waits until this attempt is recorded.
+     */
+    private static function limitAfterLocks(Quiz $settings, int $studentId): ?int
+    {
+        $limit = $settings->attemptLimit();
+
+        return $limit === null ? null : $limit + QuizAttemptGrants::extraFor($settings, $studentId);
     }
 
     /** The quiz's settings as they are now, read after the locks. */

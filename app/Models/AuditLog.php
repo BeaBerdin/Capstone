@@ -59,6 +59,9 @@ class AuditLog extends Model
 
     public const QUIZ_TIMEOUT_BEHAVIOR_CHANGED = 'quiz.timeout_behavior_changed';
 
+    // One student's attempt limit raised by one (Grant extra attempt).
+    public const QUIZ_EXTRA_ATTEMPT_GRANTED = 'quiz.extra_attempt_granted';
+
     /** Labels for the Audit Log page and its filter. */
     public const ACTIONS = [
         self::ROLE_CHANGED => 'Role changed',
@@ -76,6 +79,7 @@ class AuditLog extends Model
         self::QUIZ_PASSING_SCORE_CHANGED => 'Quiz passing score changed',
         self::QUIZ_TIME_LIMIT_CHANGED => 'Quiz time limit changed',
         self::QUIZ_TIMEOUT_BEHAVIOR_CHANGED => 'Quiz timeout behavior changed',
+        self::QUIZ_EXTRA_ATTEMPT_GRANTED => 'Extra quiz attempt granted',
     ];
 
     protected $fillable = [
@@ -137,6 +141,24 @@ class AuditLog extends Model
             'old_value' => $old,
             'new_value' => $new,
             'reason' => null,
+            'ip_address' => request()?->ip(),
+        ]);
+    }
+
+    /**
+     * Write one entry for an extra attempt the signed-in user granted to a
+     * student: the student's attempt limit $old -> $new on $quiz.
+     */
+    public static function recordQuizExtraAttempt(Quiz $quiz, User $student, int $old, int $new, ?string $reason): self
+    {
+        return self::create([
+            'actor_id' => auth()->id(),
+            'target_user_id' => $student->id,
+            'quiz_id' => $quiz->id,
+            'action' => self::QUIZ_EXTRA_ATTEMPT_GRANTED,
+            'old_value' => (string) $old,
+            'new_value' => (string) $new,
+            'reason' => filled($reason) ? mb_substr(trim($reason), 0, 2000) : null,
             'ip_address' => request()?->ip(),
         ]);
     }

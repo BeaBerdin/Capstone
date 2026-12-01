@@ -139,3 +139,22 @@ def test_certificate_verification_page_is_public_and_says_not_valid_for_unknown(
     driver.get(url("/verify-certificate?number=PATH-1999-00000"))
     result = wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, '[data-verification="not-found"]')))
     assert "NOT VALID" in result.text and "/login" not in driver.current_url
+
+
+def test_teacher_grants_extra_attempt_with_pathwise_modal(driver, wait):
+    course, quiz, student = fixture("courses", "grant"), fixture("quizzes", "grant"), fixture("users", "stu_grant")
+    login(driver, wait, "teacher2")
+    driver.get(url(f"/teacher/course/{course}/student/{student['id']}/progress"))
+    row = wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, f'[data-test="quiz-attempts-row"][data-quiz-id="{quiz}"]')))
+    assert "1 of 1" in row.text
+    row.find_element(By.CSS_SELECTOR, '[data-test="grant-extra-attempt"]').click()
+    dialog = pw_dialog(wait)
+    assert no_native_dialog(driver)
+    assert "Only this student" in dialog.text
+    # The reason is optional: confirm with the box left empty.
+    dialog.find_element(By.CSS_SELECTOR, "[data-pw-dialog-confirm]").click()
+    success = wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, '[data-test="progress-success"]')))
+    assert "Granted 1 extra attempt" in success.text and "1 of 2" in success.text
+    row = driver.find_element(By.CSS_SELECTOR, f'[data-test="quiz-attempts-row"][data-quiz-id="{quiz}"]')
+    assert "Includes 1 extra attempt granted" in row.text
+    assert not row.find_elements(By.CSS_SELECTOR, '[data-test="grant-extra-attempt"]')

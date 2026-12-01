@@ -11,6 +11,7 @@ use App\Models\CourseTemplate;
 use App\Models\Lesson;
 use App\Models\Enrollment;
 use App\Models\LessonProgress;
+use App\Models\Quiz;
 use App\Models\QuizResult;
 use App\Models\Submission;
 use App\Models\Transaction;
@@ -19,6 +20,8 @@ use App\Notifications\CourseStatusNotification;
 use App\Notifications\CourseSubmittedForApproval;
 use App\Notifications\PathwiseNotification;
 use App\Support\EdpNotificationRecipients;
+use App\Support\QuizAttemptGrants;
+use App\Support\QuizGrading;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -1129,6 +1132,21 @@ class CourseController extends Controller
 
         $enrollment->load('course.category');
 
+        // Attempts per quiz, including extra attempts granted to this
+        // student, and whether "Grant 1 extra attempt" applies.
+        $courseQuizzes = Quiz::where('course_id', $course->id)->orderBy('id')->get();
+        $grades = QuizGrading::forQuizzes($courseQuizzes, $student->id);
+        $extraAttempts = QuizAttemptGrants::extraForQuizzes($courseQuizzes->pluck('id'), $student->id);
+        $quizAttempts = $courseQuizzes
+            ->filter(fn (Quiz $quiz) => $grades->has($quiz->id))
+            ->map(fn (Quiz $quiz) => [
+                'quiz' => $quiz,
+                'grade' => $grades->get($quiz->id),
+                'extra' => $extraAttempts[$quiz->id] ?? 0,
+                'blocker' => QuizAttemptGrants::blocker($quiz, $grades->get($quiz->id)),
+            ])
+            ->values();
+
         return view(
             'Teacher.student-progress-detail',
             compact(
@@ -1138,7 +1156,8 @@ class CourseController extends Controller
                 'progressByLesson',
                 'enrollment',
                 'quizResults',
-                'submissions'
+                'submissions',
+                'quizAttempts'
             )
         );
     }

@@ -175,6 +175,7 @@ $studentNames = [
 ];
 foreach ($studentNames as $key => $name) $makeUser($key, $name, 'student', $dept);
 $makeUser('student2', 'Xian Aquino', 'student', $dept2);
+$makeUser('stu_grant', 'Yna Bautista', 'student', $dept2);
 
 $programming = CourseCategory::create(['name' => 'Programming', 'description' => 'Programming courses', 'is_active' => true]);
 $business = CourseCategory::create(['name' => 'Business', 'description' => 'Business courses', 'is_active' => true]);
@@ -327,6 +328,14 @@ $review = CourseReview::create(['course_id' => $a->id, 'student_id' => $users['s
 $freshReview = CourseReview::create(['course_id' => $a->id, 'student_id' => $users['stu_lesson']->id, 'rating' => 3, 'comment' => 'Good start, but I need more examples.']);
 $hiddenReview = CourseReview::create(['course_id' => $a->id, 'student_id' => $users['stu_complete']->id, 'rating' => 5, 'comment' => 'Very clear lessons and helpful quizzes.', 'is_hidden' => true, 'hidden_reason' => 'Hidden by mistake during testing.', 'hidden_by' => $users['dean']->id]);
 
+/* Grant extra attempt (Dec 2026): stu_grant used the only attempt on a
+   one-attempt quiz in a course of its own (teacher2). */
+$grantCourse = $course($users['teacher2'], $networking, 'Network Fundamentals', 'published');
+$quizGrant = Quiz::create(['course_id' => $grantCourse->id, 'title' => 'Quiz: Subnetting', 'passing_score' => 75, 'max_attempts' => 1, 'grading_method' => 'highest', 'questions_per_page' => 5, 'is_published' => true]);
+$quizGrant->questions()->create(['question' => 'How many hosts fit in a /30 subnet?', 'option_a' => '2', 'option_b' => '4', 'correct_answer' => 'A', 'points' => 1]);
+$enroll('stu_grant', $grantCourse);
+$result('stu_grant', $quizGrant, 0, 1, 1);
+
 /* Pending removal requests for the review cases. */
 $rm2 = StudentRemovalRequest::create(['instructor_id' => $users['teacher']->id, 'student_id' => $users['stu_rm2']->id, 'course_id' => $a->id, 'reason' => 'Student has not attended any session for six weeks.', 'status' => 'pending']);
 $rm3 = StudentRemovalRequest::create(['instructor_id' => $users['teacher']->id, 'student_id' => $users['stu_rm3']->id, 'course_id' => $a->id, 'reason' => 'Student enrolled in the wrong course section.', 'status' => 'pending']);
@@ -336,9 +345,9 @@ $fixtures = [
     'id' => $suffix,
     'users' => array_map(fn (User $u) => ['id' => $u->id, 'email' => $u->email, 'name' => $u->name], $users),
     'categories' => ['programming' => $programming->id, 'business' => $business->id, 'unused' => $unused->id, 'networking' => $networking->id],
-    'courses' => ['a' => $a->id, 'b' => $b->id, 'c' => $c->id, 'd' => $d->id, 'd2' => $d2->id, 'e' => $e->id, 'f' => $f->id, 'g' => $g->id, 'h' => $h->id, 'p' => $p->id, 'int_submit' => $intSubmit->id, 'int_ai' => $intAi->id],
+    'courses' => ['a' => $a->id, 'b' => $b->id, 'c' => $c->id, 'd' => $d->id, 'd2' => $d2->id, 'e' => $e->id, 'f' => $f->id, 'g' => $g->id, 'h' => $h->id, 'p' => $p->id, 'int_submit' => $intSubmit->id, 'int_ai' => $intAi->id, 'grant' => $grantCourse->id],
     'lessons' => ['a1' => $a1->id, 'a2' => $a2->id, 'a3' => $a3->id, 'a4' => $a4->id, 'a5' => $a5->id, 'b1' => $b1->id, 'b2' => $b2->id, 'b3' => $b3->id, 'b4' => $b4->id, 'p1' => $p1->id, 'int_ai_quiz' => $intAiQuiz->id],
-    'quizzes' => ['a' => $quizA->id, 'draft' => $quizDraft->id, 'b4' => $quizB4->id],
+    'quizzes' => ['a' => $quizA->id, 'draft' => $quizDraft->id, 'b4' => $quizB4->id, 'grant' => $quizGrant->id],
     'questions' => $qs,
     'reviews' => ['spam' => $review->id, 'fresh' => $freshReview->id, 'hidden' => $hiddenReview->id],
     'removal' => ['rm2' => $rm2->id, 'rm3' => $rm3->id, 'rm4' => $rm4->id],

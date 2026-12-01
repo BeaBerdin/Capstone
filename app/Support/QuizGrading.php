@@ -27,9 +27,12 @@ final class QuizGrading
     /**
      * The effective grade from the given attempts, or null when there are none.
      *
+     * $extraAttempts: attempts granted to this student on top of the
+     * quiz's limit (QuizAttemptGrants).
+     *
      * @param  iterable<QuizResult>  $attempts
      */
-    public static function fromAttempts(Quiz $quiz, iterable $attempts): ?QuizGrade
+    public static function fromAttempts(Quiz $quiz, iterable $attempts, int $extraAttempts = 0): ?QuizGrade
     {
         $attempts = collect($attempts)->values();
 
@@ -65,7 +68,7 @@ final class QuizGrading
             percentage: $percentage,
             remarks: $remarks,
             attemptsUsed: $attempts->count(),
-            maxAttempts: $quiz->attemptLimit(),
+            maxAttempts: $quiz->attemptLimit() === null ? null : $quiz->attemptLimit() + max(0, $extraAttempts),
             latestAttempt: $latest,
         );
     }
@@ -75,7 +78,8 @@ final class QuizGrading
     {
         return self::fromAttempts(
             $quiz,
-            QuizResult::where('student_id', $studentId)->where('quiz_id', $quiz->id)->get()
+            QuizResult::where('student_id', $studentId)->where('quiz_id', $quiz->id)->get(),
+            QuizAttemptGrants::extraFor($quiz, $studentId),
         );
     }
 
@@ -94,11 +98,13 @@ final class QuizGrading
             return collect();
         }
 
+        $extra = QuizAttemptGrants::extraForQuizzes($quizzes->keys(), $studentId);
+
         return QuizResult::where('student_id', $studentId)
             ->whereIn('quiz_id', $quizzes->keys())
             ->get()
             ->groupBy('quiz_id')
-            ->map(fn (Collection $attempts, $quizId) => self::fromAttempts($quizzes->get($quizId), $attempts))
+            ->map(fn (Collection $attempts, $quizId) => self::fromAttempts($quizzes->get($quizId), $attempts, $extra[(int) $quizId] ?? 0))
             ->filter();
     }
 

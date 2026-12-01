@@ -27,6 +27,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PrivateFileController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\StudentRemovalRequestController;
+use App\Http\Controllers\QuizAttemptGrantController;
 
 Route::view('/', 'welcome')->name('home');
 
@@ -374,6 +375,12 @@ Route::middleware(['auth', 'student.application', 'verified'])->group(function (
     | TEACHER
     |--------------------------------------------------------------------------
     */
+
+    // Grant 1 extra quiz attempt to one student: the course's teacher, or an
+    // Admin / Super Admin who manages the course (checked in the controller).
+    Route::post('/courses/{course}/students/{student}/quizzes/{quiz}/extra-attempt', [QuizAttemptGrantController::class, 'store'])
+        ->middleware('role:teacher,admin,super_admin')
+        ->name('quiz-attempt-grants.store');
 
     Route::middleware('role:teacher')->group(function () {
 

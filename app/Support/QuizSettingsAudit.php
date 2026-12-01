@@ -91,6 +91,7 @@ final class QuizSettingsAudit
             AuditLog::QUIZ_PASSING_SCORE_CHANGED => $value.'%',
             AuditLog::QUIZ_TIME_LIMIT_CHANGED => $value === 'none' ? 'No time limit' : $value.' min',
             AuditLog::QUIZ_TIMEOUT_BEHAVIOR_CHANGED => QuizSettings::TIMEOUT_BEHAVIORS[$value]['label'] ?? $value,
+            AuditLog::QUIZ_EXTRA_ATTEMPT_GRANTED => $value.' '.($value === '1' ? 'attempt' : 'attempts'),
             default => $value,
         };
     }

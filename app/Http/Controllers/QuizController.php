@@ -9,6 +9,7 @@ use App\Support\QuizGrading;
 use App\Support\QuizSettings;
 use App\Support\QuizSettingsAudit;
 use App\Support\QuizAttempts;
+use App\Support\QuizAttemptGrants;
 use App\Support\QuizCompletion;
 use App\Models\Certificate;
 use App\Models\Course;
@@ -1238,7 +1239,8 @@ class QuizController extends Controller
         // slot once when the attempt starts (refreshes resume it).
         $grade = QuizGrading::for($quiz, $studentId);
         $attemptsUsed = $grade?->attemptsUsed ?? 0;
-        $attemptLimit = $quiz->attemptLimit();
+        // Includes extra attempts a teacher granted to this student.
+        $attemptLimit = QuizAttemptGrants::limitFor($quiz, $studentId);
         $attemptsExhausted = $attemptLimit !== null && $attemptsUsed >= $attemptLimit;
         // Average/Lowest: no retake once the student's grade is a pass.
         $retakeClosed = (bool) $grade?->retakeClosedAfterPass();
@@ -1430,7 +1432,7 @@ class QuizController extends Controller
         if ($status === 'limit_reached') {
             return redirect()
                 ->route('student.quiz.take', $quiz)
-                ->with('error', 'You have used all '.$quiz->attemptLimit().' attempts for this quiz, so this submission was not recorded.');
+                ->with('error', 'You have used all '.QuizAttemptGrants::limitFor($quiz, $studentId).' attempts for this quiz, so this submission was not recorded.');
         }
 
         QuizCompletion::afterAttempt($quiz, $studentId, (float) $result->percentage);
