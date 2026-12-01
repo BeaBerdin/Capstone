@@ -289,7 +289,9 @@ new #[Title('Security settings')] class extends Component {
                 />
 
 
+                <div>
                 <flux:input
+                    id="new_password"
                     wire:model="password"
                     :label="__('New password')"
                     type="password"
@@ -298,9 +300,12 @@ new #[Title('Security settings')] class extends Component {
                     passwordrules="{{ \Illuminate\Validation\Rules\Password::defaults()->toPasswordRulesString() }}"
                     viewable
                 />
+                <x-password-checklist for="new_password" confirm="new_password_confirmation" />
+                </div>
 
 
                 <flux:input
+                    id="new_password_confirmation"
                     wire:model="password_confirmation"
                     :label="__('Confirm new password')"
                     type="password"

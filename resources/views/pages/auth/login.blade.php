@@ -55,11 +55,14 @@
                             </a>
                         @endif
                     </div>
-                    <input
-                        id="password" name="password" type="password" required autocomplete="current-password"
-                        placeholder="Password"
-                        class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-gray-900 placeholder:text-gray-400 outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/30"
-                    >
+                    <div class="relative">
+                        <input
+                            id="password" name="password" type="password" required autocomplete="current-password"
+                            placeholder="Password"
+                            class="w-full rounded-xl border border-gray-200 bg-white py-3 pl-4 pr-12 text-gray-900 placeholder:text-gray-400 outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/30"
+                        >
+                        <x-password-toggle for="password" />
+                    </div>
                     @error('password')
                         <p class="mt-2 text-sm text-red-500">{{ $message }}</p>
                     @enderror

@@ -939,7 +939,10 @@
 
             <label class="block text-sm font-semibold text-slate-700" data-role-password-field hidden>
                 Your password
-                <input id="role-dialog-password" type="password" autocomplete="current-password" class="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm text-slate-800">
+                <span class="relative mt-1 block">
+                    <input id="role-dialog-password" type="password" autocomplete="current-password" class="h-10 w-full rounded-lg border border-slate-200 pl-3 pr-12 text-sm text-slate-800">
+                    <x-password-toggle for="role-dialog-password" />
+                </span>
             </label>
 
             <div class="flex justify-end gap-2 pt-2">
@@ -985,6 +988,8 @@
                     reason.value = '';
                     password.value = '';
                     password.required = promoting;
+                    // Always reopen with the password hidden.
+                    if (password.type !== 'password') { dialog.querySelector('[data-password-toggle]').click(); }
 
                     dialog.showModal();
                 }

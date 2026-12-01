@@ -21,7 +21,9 @@
             />
 
             <!-- Password -->
+            <div>
             <flux:input
+                id="password"
                 name="password"
                 :label="__('Password')"
                 type="password"
@@ -31,9 +33,12 @@
                 passwordrules="{{ \Illuminate\Validation\Rules\Password::defaults()->toPasswordRulesString() }}"
                 viewable
             />
+            <x-password-checklist for="password" confirm="password_confirmation" />
+            </div>
 
             <!-- Confirm Password -->
             <flux:input
+                id="password_confirmation"
                 name="password_confirmation"
                 :label="__('Confirm password')"
                 type="password"

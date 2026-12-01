@@ -214,15 +214,20 @@
                     <label for="password" class="mb-2 block text-sm font-medium text-gray-700">
                         {{ __('Password') }}
                     </label>
-                    <input
-                        id="password"
-                        name="password"
-                        type="password"
-                        required
-                        autocomplete="new-password"
-                        placeholder="{{ __('Password') }}"
-                        class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-gray-900 placeholder:text-gray-400 outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/30"
-                    >
+                    <div class="relative">
+                        <input
+                            id="password"
+                            name="password"
+                            type="password"
+                            required
+                            autocomplete="new-password"
+                            placeholder="{{ __('Password') }}"
+                            aria-describedby="password-rules"
+                            class="w-full rounded-xl border border-gray-200 bg-white py-3 pl-4 pr-12 text-gray-900 placeholder:text-gray-400 outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/30"
+                        >
+                        <x-password-toggle for="password" />
+                    </div>
+                    <x-password-checklist id="password-rules" for="password" confirm="password_confirmation" />
                     @error('password')
                         <p class="mt-2 text-sm text-red-500">{{ $message }}</p>
                     @enderror
@@ -233,15 +238,18 @@
                     <label for="password_confirmation" class="mb-2 block text-sm font-medium text-gray-700">
                         {{ __('Confirm password') }}
                     </label>
-                    <input
-                        id="password_confirmation"
-                        name="password_confirmation"
-                        type="password"
-                        required
-                        autocomplete="new-password"
-                        placeholder="{{ __('Confirm password') }}"
-                        class="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-gray-900 placeholder:text-gray-400 outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/30"
-                    >
+                    <div class="relative">
+                        <input
+                            id="password_confirmation"
+                            name="password_confirmation"
+                            type="password"
+                            required
+                            autocomplete="new-password"
+                            placeholder="{{ __('Confirm password') }}"
+                            class="w-full rounded-xl border border-gray-200 bg-white py-3 pl-4 pr-12 text-gray-900 placeholder:text-gray-400 outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/30"
+                        >
+                        <x-password-toggle for="password_confirmation" />
+                    </div>
                 </div>
 
                 <button type="submit" class="pw-btn-primary w-full rounded-xl px-4 py-3 text-sm font-semibold text-white transition">

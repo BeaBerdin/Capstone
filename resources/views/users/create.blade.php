@@ -89,15 +89,21 @@
             </x-slot:icon>
 
             <div class="grid gap-5 sm:grid-cols-2">
-                <x-pw.field label="Temporary Password" for="password" required
-                            hint="On the live site: at least 12 characters with upper and lower case letters, numbers and symbols.">
-                    <input id="password" type="password" name="password" required autocomplete="new-password"
-                           class="sad-field">
+                <x-pw.field label="Temporary Password" for="password" required>
+                    <div class="relative">
+                        <input id="password" type="password" name="password" required autocomplete="new-password"
+                               aria-describedby="password-rules" class="sad-field pr-12">
+                        <x-password-toggle for="password" />
+                    </div>
+                    <x-password-checklist id="password-rules" for="password" confirm="password_confirmation" />
                 </x-pw.field>
 
                 <x-pw.field label="Confirm Password" for="password_confirmation" required>
-                    <input id="password_confirmation" type="password" name="password_confirmation" required autocomplete="new-password"
-                           class="sad-field">
+                    <div class="relative">
+                        <input id="password_confirmation" type="password" name="password_confirmation" required autocomplete="new-password"
+                               class="sad-field pr-12">
+                        <x-password-toggle for="password_confirmation" />
+                    </div>
                 </x-pw.field>
             </div>
         </x-pw.form-section>
