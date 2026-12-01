@@ -55,4 +55,22 @@ final class QuizGrade
     {
         return $this->maxAttempts === null || $this->attemptsUsed < $this->maxAttempts;
     }
+
+    /**
+     * Retake policy after a pass: an Average or Lowest quiz closes once the
+     * student's grade is a pass, so a retake cannot pull a passing grade
+     * down. Highest stays open (subject to the attempt limit), and the
+     * hidden legacy "latest" mode keeps its previous behavior (open).
+     */
+    public function retakeClosedAfterPass(): bool
+    {
+        return $this->passed()
+            && in_array($this->method, [Quiz::GRADING_AVERAGE, Quiz::GRADING_LOWEST], true);
+    }
+
+    /** True when the student may start and submit another attempt. */
+    public function canRetake(): bool
+    {
+        return $this->hasAttemptsLeft() && ! $this->retakeClosedAfterPass();
+    }
 }

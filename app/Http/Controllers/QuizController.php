@@ -6,6 +6,7 @@ use App\Support\LessonNavigation;
 use App\Support\QuizGrade;
 use App\Support\QuizGrading;
 use App\Support\QuizSettings;
+use App\Support\QuizSettingsAudit;
 use App\Support\CertificateEligibility;
 use App\Models\Certificate;
 use App\Models\Course;
@@ -227,28 +228,37 @@ class QuizController extends Controller
 
         $this->authorizeQuizDestination($request, $validated);
 
-        $quiz->update([
-            'course_id' =>
-                $validated['course_id'],
+        // The update and its audit entries are one transaction: if an audit
+        // entry cannot be written, the settings change is rolled back too.
+        DB::transaction(function () use ($request, $quiz, $validated) {
+            $quiz = Quiz::lockForUpdate()->findOrFail($quiz->id);
+            $before = QuizSettingsAudit::snapshot($quiz);
 
-            'lesson_id' =>
-                $validated['lesson_id'] ?? null,
+            $quiz->update([
+                'course_id' =>
+                    $validated['course_id'],
 
-            'title' =>
-                $validated['title'],
+                'lesson_id' =>
+                    $validated['lesson_id'] ?? null,
 
-            'description' =>
-                $validated['description'] ?? null,
+                'title' =>
+                    $validated['title'],
 
-            'passing_score' =>
-                $validated['passing_score'],
+                'description' =>
+                    $validated['description'] ?? null,
 
-            'time_limit_minutes' =>
-                $validated['time_limit_minutes'] ?? null,
+                'passing_score' =>
+                    $validated['passing_score'],
 
-            'is_published' =>
-                $request->boolean('is_published'),
-        ] + QuizSettings::values($validated));
+                'time_limit_minutes' =>
+                    $validated['time_limit_minutes'] ?? null,
+
+                'is_published' =>
+                    $request->boolean('is_published'),
+            ] + QuizSettings::values($validated));
+
+            QuizSettingsAudit::record($quiz, $before);
+        }, 3);
 
 
         return redirect()
@@ -519,6 +529,8 @@ class QuizController extends Controller
                 throw ValidationException::withMessages(['quiz' => 'Add at least one complete question before publishing the quiz.']);
             }
 
+            $settingsBefore = QuizSettingsAudit::snapshot($quiz);
+
             $quiz ??= new Quiz();
             $quiz->fill([
                 'course_id' => $course->id,
@@ -530,6 +542,7 @@ class QuizController extends Controller
                 'is_published' => $published,
             ] + QuizSettings::values($validated));
             $quiz->save();
+            QuizSettingsAudit::record($quiz, $settingsBefore);
 
             foreach ($existingQuestions as $question) {
                 $question->update($this->questionValues($questions[$question->id]));
@@ -1212,11 +1225,13 @@ class QuizController extends Controller
         $attemptsUsed = $grade?->attemptsUsed ?? 0;
         $attemptLimit = $quiz->attemptLimit();
         $attemptsExhausted = $attemptLimit !== null && $attemptsUsed >= $attemptLimit;
+        // Average/Lowest: no retake once the student's grade is a pass.
+        $retakeClosed = (bool) $grade?->retakeClosedAfterPass();
 
         $secondsRemaining = null;
         $attemptToken = null;
 
-        if ($attemptsExhausted) {
+        if ($attemptsExhausted || $retakeClosed) {
             // No new attempt may start, so no timer runs either.
             $this->forgetTimedAttempt($quiz);
         } else {
@@ -1255,6 +1270,7 @@ class QuizController extends Controller
                 'attemptsUsed',
                 'attemptLimit',
                 'attemptsExhausted',
+                'retakeClosed',
                 'attemptToken'
             )
         );
@@ -1360,6 +1376,12 @@ class QuizController extends Controller
             return redirect()
                 ->route('student.learn.course', $quiz->course)
                 ->with('success', 'This quiz attempt was already submitted.');
+        }
+
+        if ($finalized === 'retake_closed') {
+            return redirect()
+                ->route('student.quiz.take', $quiz)
+                ->with('error', 'You have already passed this quiz. Its grade uses your '.($quiz->gradingMethod() === Quiz::GRADING_AVERAGE ? 'average' : 'lowest').' score, so retakes are closed and this submission was not recorded.');
         }
 
         if ($finalized === 'limit_reached') {
@@ -1477,7 +1499,7 @@ class QuizController extends Controller
 
     /**
      * @param  array{score: int, total_items: int, percentage: float|int, remarks: string}  $outcome
-     * @return 'recorded'|'duplicate'|'limit_reached'
+     * @return 'recorded'|'duplicate'|'limit_reached'|'retake_closed'
      */
     private function finalizeAttempt(Quiz $quiz, array $outcome, ?string $attemptToken): string
     {
@@ -1495,15 +1517,24 @@ class QuizController extends Controller
                 $attempts = QuizResult::where('student_id', $studentId)
                     ->where('quiz_id', $quiz->id)
                     ->lockForUpdate()
-                    ->get(['id', 'attempt_token']);
+                    ->get(['id', 'attempt_token', 'percentage', 'remarks', 'completed_at']);
 
                 if ($attemptToken !== null && $attempts->contains('attempt_token', $attemptToken)) {
                     return 'duplicate';
                 }
 
-                $limit = Quiz::whereKey($quiz->id)->value('max_attempts');
-                if ((int) $limit > 0 && $attempts->count() >= (int) $limit) {
+                // The quiz's current settings, read after the locks.
+                $settings = Quiz::whereKey($quiz->id)
+                    ->first(['id', 'max_attempts', 'grading_method', 'passing_score']);
+
+                $limit = $settings->attemptLimit();
+                if ($limit !== null && $attempts->count() >= $limit) {
                     return 'limit_reached';
+                }
+
+                // Average/Lowest: a passed grade closes the quiz to retakes.
+                if (QuizGrading::fromAttempts($settings, $attempts)?->retakeClosedAfterPass()) {
+                    return 'retake_closed';
                 }
 
                 QuizResult::create($outcome + [

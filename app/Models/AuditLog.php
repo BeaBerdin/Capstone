@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\QuizSettingsAudit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -15,6 +16,7 @@ use LogicException;
  * @property int $id
  * @property int|null $actor_id
  * @property int|null $target_user_id
+ * @property int|null $quiz_id
  * @property string $action
  * @property string|null $old_value
  * @property string|null $new_value
@@ -44,6 +46,17 @@ class AuditLog extends Model
 
     public const DEPARTMENT_REMOVED = 'user.department_removed';
 
+    // Published quiz settings (one entry per changed setting).
+    public const QUIZ_GRADING_METHOD_CHANGED = 'quiz.grading_method_changed';
+
+    public const QUIZ_MAX_ATTEMPTS_CHANGED = 'quiz.max_attempts_changed';
+
+    public const QUIZ_QUESTIONS_PER_PAGE_CHANGED = 'quiz.questions_per_page_changed';
+
+    public const QUIZ_PASSING_SCORE_CHANGED = 'quiz.passing_score_changed';
+
+    public const QUIZ_TIME_LIMIT_CHANGED = 'quiz.time_limit_changed';
+
     /** Labels for the Audit Log page and its filter. */
     public const ACTIONS = [
         self::ROLE_CHANGED => 'Role changed',
@@ -55,11 +68,17 @@ class AuditLog extends Model
         self::APPLICATION_APPROVED => 'Application approved',
         self::APPLICATION_REJECTED => 'Application rejected',
         self::DEPARTMENT_REMOVED => 'Removed from department',
+        self::QUIZ_GRADING_METHOD_CHANGED => 'Quiz grading method changed',
+        self::QUIZ_MAX_ATTEMPTS_CHANGED => 'Quiz maximum attempts changed',
+        self::QUIZ_QUESTIONS_PER_PAGE_CHANGED => 'Quiz questions per page changed',
+        self::QUIZ_PASSING_SCORE_CHANGED => 'Quiz passing score changed',
+        self::QUIZ_TIME_LIMIT_CHANGED => 'Quiz time limit changed',
     ];
 
     protected $fillable = [
         'actor_id',
         'target_user_id',
+        'quiz_id',
         'action',
         'old_value',
         'new_value',
@@ -102,6 +121,24 @@ class AuditLog extends Model
     }
 
     /**
+     * Write one entry for a setting the signed-in user changed on a
+     * published quiz (see App\Support\QuizSettingsAudit).
+     */
+    public static function recordQuizSetting(string $action, Quiz $quiz, ?string $old, ?string $new): self
+    {
+        return self::create([
+            'actor_id' => auth()->id(),
+            'target_user_id' => null,
+            'quiz_id' => $quiz->id,
+            'action' => $action,
+            'old_value' => $old,
+            'new_value' => $new,
+            'reason' => null,
+            'ip_address' => request()?->ip(),
+        ]);
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function actor(): BelongsTo
@@ -117,8 +154,26 @@ class AuditLog extends Model
         return $this->belongsTo(User::class, 'target_user_id');
     }
 
+    /**
+     * @return BelongsTo<Quiz, $this>
+     */
+    public function quiz(): BelongsTo
+    {
+        return $this->belongsTo(Quiz::class, 'quiz_id');
+    }
+
     public function actionLabel(): string
     {
         return self::ACTIONS[$this->action] ?? $this->action;
+    }
+
+    /** The old or new value as shown on the Audit Log page. */
+    public function valueLabel(?string $value): ?string
+    {
+        if ($value === null || ! str_starts_with($this->action, 'quiz.')) {
+            return $value;
+        }
+
+        return QuizSettingsAudit::label($this->action, $value);
     }
 }

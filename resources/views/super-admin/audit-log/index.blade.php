@@ -8,7 +8,8 @@
                 <h1 class="mt-1 text-3xl font-bold tracking-tight text-slate-900">Audit Log</h1>
                 <p class="mt-2 max-w-2xl text-sm text-slate-500">
                     Role changes, promotions to Super Admin, manual email verification, account activation,
-                    name / email edits and application decisions. Entries are read-only.
+                    name / email edits, application decisions and settings changes on published quizzes.
+                    Entries are read-only.
                 </p>
             </div>
         </section>
@@ -25,7 +26,7 @@
                 </select>
             </label>
             <label class="text-xs font-semibold text-slate-600 lg:col-span-2">
-                User (name or email; who acted or who was affected)
+                User or quiz (name, email or quiz title)
                 <input type="text" name="user" value="{{ $filters['user'] }}" maxlength="100" class="mt-1 h-10 w-full rounded-lg border border-slate-200 px-3 text-sm text-slate-700">
             </label>
             <label class="text-xs font-semibold text-slate-600">
@@ -53,7 +54,7 @@
                                 <th class="px-5 py-3 font-medium">When (PH time)</th>
                                 <th class="px-3 py-3 font-medium">Action</th>
                                 <th class="px-3 py-3 font-medium">Done by</th>
-                                <th class="px-3 py-3 font-medium">User affected</th>
+                                <th class="px-3 py-3 font-medium">User / quiz affected</th>
                                 <th class="px-3 py-3 font-medium">Change</th>
                                 <th class="px-3 py-3 font-medium">Reason</th>
                                 <th class="px-5 py-3 font-medium">IP</th>
@@ -66,12 +67,18 @@
                                     <td class="px-3 py-3"><span class="inline-flex rounded-full bg-violet-50 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700">{{ $log->actionLabel() }}</span></td>
                                     <td class="px-3 py-3 text-slate-700">{{ $log->actor?->name ?? '—' }}</td>
                                     <td class="px-3 py-3">
-                                        <p class="text-slate-800">{{ $log->target?->name ?? '—' }}</p>
-                                        <p class="text-xs text-slate-500">{{ $log->target?->email }}</p>
+                                        @if ($log->quiz_id)
+                                            {{-- Published quiz settings change --}}
+                                            <p class="text-slate-800" data-test="audit-quiz">{{ $log->quiz?->title ?? 'Quiz #'.$log->quiz_id.' (deleted)' }}</p>
+                                            <p class="text-xs text-slate-500">Quiz #{{ $log->quiz_id }}@if ($log->quiz?->course) · {{ $log->quiz->course->title }}@endif</p>
+                                        @else
+                                            <p class="text-slate-800">{{ $log->target?->name ?? '—' }}</p>
+                                            <p class="text-xs text-slate-500">{{ $log->target?->email }}</p>
+                                        @endif
                                     </td>
                                     <td class="px-3 py-3 text-xs text-slate-600">
                                         @if (filled($log->old_value) || filled($log->new_value))
-                                            {{ $log->old_value ?? '—' }} <span class="text-slate-400">→</span> <span class="font-semibold text-slate-800">{{ $log->new_value ?? '—' }}</span>
+                                            {{ $log->valueLabel($log->old_value) ?? '—' }} <span class="text-slate-400">→</span> <span class="font-semibold text-slate-800">{{ $log->valueLabel($log->new_value) ?? '—' }}</span>
                                         @endif
                                     </td>
                                     <td class="max-w-xs whitespace-pre-line px-3 py-3 text-xs text-slate-600">{{ $log->reason ?? '—' }}</td>

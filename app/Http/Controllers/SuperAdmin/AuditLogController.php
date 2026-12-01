@@ -21,7 +21,7 @@ class AuditLogController extends Controller
             ? (string) $request->query('action')
             : null;
 
-        // Matches the person who acted OR the account affected.
+        // Matches the person who acted, the account affected, or the quiz title.
         $user = mb_substr(trim((string) $request->query('user')), 0, 100);
         $from = $this->date($request->query('from'));
         $to = $this->date($request->query('to'));
@@ -31,11 +31,12 @@ class AuditLogController extends Controller
             ->orWhere('email', 'like', '%'.$user.'%');
 
         $logs = AuditLog::query()
-            ->with(['actor', 'target'])
+            ->with(['actor', 'target', 'quiz.course'])
             ->when($action, fn (Builder $query) => $query->where('action', $action))
             ->when($user !== '', fn (Builder $query) => $query->where(fn (Builder $either) => $either
                 ->whereHas('actor', $matchesUser)
-                ->orWhereHas('target', $matchesUser)))
+                ->orWhereHas('target', $matchesUser)
+                ->orWhereHas('quiz', fn (Builder $quiz) => $quiz->where('title', 'like', '%'.$user.'%'))))
             // Dates are entered in Philippine time.
             ->when($from, fn (Builder $query) => $query->where('created_at', '>=', $from->copy()->startOfDay()->setTimezone(config('app.timezone'))))
             ->when($to, fn (Builder $query) => $query->where('created_at', '<=', $to->copy()->endOfDay()->setTimezone(config('app.timezone'))))

@@ -1568,7 +1568,9 @@
                                                hover:bg-violet-700"
                                     >
 
-                                        @if($quizResult && ! $quizResult->hasAttemptsLeft())
+                                        @if($quizResult && $quizResult->retakeClosedAfterPass())
+                                            Quiz Passed
+                                        @elseif($quizResult && ! $quizResult->hasAttemptsLeft())
                                             No Attempts Left
                                         @elseif($quizResult)
                                             Retake Quiz

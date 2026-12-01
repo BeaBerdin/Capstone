@@ -23,6 +23,8 @@
     $attemptsUsed = $attemptsUsed ?? 0;
     $attemptLimit = $attemptLimit ?? null;
     $attemptsExhausted = $attemptsExhausted ?? false;
+    // Average/Lowest: retakes close once the grade is a pass (QuizGrade).
+    $retakeClosed = ($retakeClosed ?? false) && ! $attemptsExhausted;
     $attemptToken = $attemptToken ?? null;
 
     // Questions per page: null = all on one page (unchanged for existing
@@ -96,7 +98,7 @@
     @if($attemptLimit !== null || $gradingNote)
         <div class="sad-card space-y-1.5 p-4" data-test="quiz-attempts">
             @if($attemptLimit !== null)
-                @if($attemptsExhausted)
+                @if($attemptsExhausted || $retakeClosed)
                     <p class="text-sm font-semibold text-slate-900">
                         Attempts used: {{ $attemptsUsed }} of {{ $attemptLimit }}
                     </p>
@@ -135,7 +137,24 @@
     @endif
 
     {{-- QUESTIONS --}}
-    @if($attemptsExhausted)
+    @if($retakeClosed)
+
+        {{-- Passed an Average/Lowest quiz: no form, no timer. --}}
+        <div class="sad-card space-y-2 p-6" role="status" data-test="quiz-retake-closed">
+            <p class="text-base font-bold text-slate-900">You passed this quiz</p>
+            <p class="text-sm text-slate-600">
+                This quiz is graded by your {{ $quiz->gradingMethod() === \App\Models\Quiz::GRADING_AVERAGE ? 'average' : 'lowest' }} score,
+                so it closes to retakes once you pass. Your passing grade is kept.
+            </p>
+            @if($grade)
+                <p class="text-sm text-slate-600">
+                    Your quiz grade ({{ strtolower($grade->scoreLabel) }}):
+                    <span class="font-semibold text-emerald-700">{{ number_format($grade->percentage, 1) }}% — Passed</span>
+                </p>
+            @endif
+        </div>
+
+    @elseif($attemptsExhausted)
 
         {{-- No attempts left: no form, no timer. --}}
         <div class="sad-card space-y-2 p-6" role="status" data-test="quiz-no-attempts">
