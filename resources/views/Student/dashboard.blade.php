@@ -538,6 +538,10 @@
                                         <span class="inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold {{ $isPassed ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600' }}">
                                             {{ $isPassed ? 'Passed' : 'Failed' }} · {{ $result->score ?? 0 }}/{{ $result->total_items ?? 0 }}
                                         </span>
+                                        @if($result->isReset())
+                                            {{-- Reset by a teacher: kept in the history, no longer counts. --}}
+                                            <span class="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600" data-test="attempt-reset">Reset</span>
+                                        @endif
                                     </div>
                                 </li>
                             @empty

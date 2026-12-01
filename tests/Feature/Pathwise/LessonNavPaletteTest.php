@@ -146,3 +146,27 @@ test('a failed final quiz with attempts left shows a purple Retake link; with no
             ->not->toContain('data-test="final-quiz-button"');
     }
 })->with(['attempts left' => 3, 'no attempts left' => 1]);
+
+test('a quiz lesson with no attempts left shows the grey "No Attempts Left" label on the course page, not a link', function (int $maxAttempts) {
+    $teacher = pathwiseApprovedTeacher();
+    $student = pathwiseUser('student');
+    $course = pathwiseCourse($teacher, ['status' => 'published']);
+    Enrollment::create(['course_id' => $course->id, 'student_id' => $student->id, 'status' => 'active', 'enrolled_at' => now(), 'progress_percentage' => 0]);
+    $lesson = Lesson::create(['course_id' => $course->id, 'title' => 'Checkpoint', 'content' => 'x', 'lesson_type' => 'quiz',
+        'lesson_order' => 1, 'is_preview' => false, 'is_published' => true]);
+    $quiz = Quiz::create(['course_id' => $course->id, 'lesson_id' => $lesson->id, 'title' => 'Checkpoint', 'passing_score' => 75,
+        'is_published' => true, 'grading_method' => 'highest', 'questions_per_page' => 5, 'max_attempts' => $maxAttempts]);
+    QuizQuestion::create(['quiz_id' => $quiz->id, 'question' => 'Q?', 'option_a' => 'A', 'option_b' => 'B', 'correct_answer' => 'A', 'points' => 1]);
+    \App\Models\QuizResult::create(['student_id' => $student->id, 'quiz_id' => $quiz->id, 'score' => 0, 'total_items' => 1,
+        'percentage' => 0, 'remarks' => 'failed', 'attempt_number' => 1, 'completed_at' => now()]);
+
+    $html = $this->actingAs($student)->get(route('student.learn.course', $course))->assertOk()->getContent();
+
+    if ($maxAttempts > 1) {
+        expect($html)->toContain('Retake Quiz')->not->toContain('data-test="lesson-quiz-no-attempts"');
+    } else {
+        expect(lnpClass($html, 'lesson-quiz-no-attempts'))->toContain('bg-slate-100')->toContain('cursor-not-allowed')
+            ->and($html)->toMatch('#<span[^>]*data-test="lesson-quiz-no-attempts"#')
+            ->not->toMatch('#<a\b[^>]*>\s*No Attempts Left#');
+    }
+})->with(['attempts left' => 3, 'no attempts left' => 1]);

@@ -304,3 +304,14 @@ test('the Audit Log shows who reset which quiz, for whom, how many attempts and 
         ->assertSee('2 attempts reset')
         ->assertSee('Power outage');
 });
+
+test('the student dashboard marks reset attempts as Reset', function () {
+    [$student, $quiz, $course, $teacher] = raSetup(['max_attempts' => null]);
+    raAttempt($quiz, $student, 0);
+    QuizAttemptResets::resetStudent($quiz, $student, $teacher, null);
+    raAttempt($quiz, $student, 100);
+
+    $html = $this->actingAs($student)->get(route('student.dashboard'))->assertOk()->getContent();
+
+    expect(substr_count($html, 'data-test="attempt-reset"'))->toBe(1);
+});

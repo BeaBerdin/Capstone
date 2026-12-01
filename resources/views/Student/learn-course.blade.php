@@ -1185,6 +1185,21 @@
                                                     ✓ Quiz Passed
                                                 </span>
 
+                                            @elseif(
+                                                $lessonType === 'quiz' &&
+                                                $linkedQuizResult &&
+                                                ! $linkedQuizResult->hasAttemptsLeft()
+                                            )
+
+                                                {{-- Same as the final-quiz box: grey, not clickable. --}}
+                                                <span
+                                                    aria-disabled="true"
+                                                    class="inline-flex h-9 cursor-not-allowed items-center justify-center gap-1.5 rounded-lg bg-slate-100 px-3 text-xs font-semibold text-slate-500"
+                                                    data-test="lesson-quiz-no-attempts"
+                                                >
+                                                    No Attempts Left
+                                                </span>
+
                                             @else
 
                                                 <a
@@ -1203,7 +1218,7 @@
 
                                                         {{
                                                             $linkedQuizResult
-                                                            ? ($linkedQuizResult->hasAttemptsLeft() ? 'Retake Quiz' : 'No Attempts Left')
+                                                            ? 'Retake Quiz'
                                                             : 'Take Quiz'
                                                         }}
 
