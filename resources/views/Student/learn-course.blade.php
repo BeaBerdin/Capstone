@@ -1739,21 +1739,27 @@
 
                             @else
 
+                                @if ($failedFinalQuiz && ! $finalQuizResult->hasAttemptsLeft())
+                                    {{-- Nothing to open: grey, not clickable. --}}
+                                    <span
+                                        aria-disabled="true"
+                                        class="mt-5 inline-flex h-11 cursor-not-allowed items-center justify-center gap-2 rounded-xl bg-slate-100 px-5 text-sm font-semibold text-slate-500"
+                                        data-test="final-quiz-no-attempts"
+                                    >
+                                        No Attempts Left
+                                    </span>
+                                @else
                                 <a
                                     href="{{ route('student.quiz.take', $finalQuiz) }}"
-                                    class="mt-5 inline-flex h-11
+                                    class="sad-btn-primary mt-5 inline-flex h-11
                                            items-center justify-center gap-2
-                                           rounded-xl
-                                           {{
-                                               $failedFinalQuiz
-                                               ? 'bg-red-600 hover:bg-red-700'
-                                               : 'sad-btn-primary'
-                                           }}
+                                           rounded-xl bg-violet-600 hover:bg-violet-700
                                            px-5 text-sm font-semibold
                                            text-white transition"
+                                    data-test="final-quiz-button"
                                 >
 
-                                    {{ $failedFinalQuiz ? ($finalQuizResult->hasAttemptsLeft() ? 'Retake Final Quiz' : 'No Attempts Left') : 'Take Final Quiz' }}
+                                    {{ $failedFinalQuiz ? 'Retake Final Quiz' : 'Take Final Quiz' }}
 
                                     <svg
                                         class="h-4 w-4"
@@ -1766,6 +1772,7 @@
                                     </svg>
 
                                 </a>
+                                @endif
 
                             @endif
 

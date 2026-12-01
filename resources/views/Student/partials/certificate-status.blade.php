@@ -14,7 +14,7 @@
 
 @if ($status['state'] === \App\Support\StudentCertificateStatus::ISSUED)
     <a href="{{ route('student.certificate.view', $status['certificate']) }}"
-       class="inline-flex {{ $sizeClasses }} items-center justify-center gap-1.5 rounded-xl bg-emerald-600 font-semibold text-white transition hover:bg-emerald-700"
+       class="inline-flex {{ $sizeClasses }} items-center justify-center gap-1.5 rounded-xl sad-btn-primary bg-violet-600 font-semibold text-white transition hover:bg-violet-700"
        data-certificate-link data-test="certificate-issued">
         View Certificate
     </a>

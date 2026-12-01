@@ -1271,11 +1271,11 @@
                                            w-full items-center
                                            justify-center
                                            rounded-xl
-                                           bg-orange-500
+                                           sad-btn-primary bg-violet-600
                                            text-sm font-semibold
                                            text-white
                                            transition
-                                           hover:bg-orange-600"
+                                           hover:bg-violet-700"
                                 >
                                     View Transaction
                                 </a>

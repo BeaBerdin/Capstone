@@ -764,13 +764,13 @@
                                         @if ($pendingPayment->canResumeCheckout())
                                             <form method="POST" action="{{ route('student.transactions.store', $course) }}">
                                                 @csrf
-                                                <button type="submit" class="mt-1 text-xs font-semibold text-orange-700 underline hover:text-orange-800">
+                                                <button type="submit" class="sad-btn-primary mt-2 inline-flex h-9 w-full items-center justify-center rounded-lg bg-violet-600 px-3 text-xs font-semibold text-white transition hover:bg-violet-700" data-test="continue-payment">
                                                     Continue payment
                                                 </button>
                                             </form>
                                         @else
                                             <a href="{{ route('student.transactions.show', $pendingPayment) }}"
-                                               class="mt-1 inline-block text-xs font-semibold text-orange-700 underline hover:text-orange-800">
+                                               class="mt-2 inline-flex h-9 w-full items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition hover:border-violet-200 hover:text-violet-700" data-test="check-payment-status">
                                                 Check payment status
                                             </a>
                                         @endif

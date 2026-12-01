@@ -307,7 +307,7 @@
 
                                                 <a
                                                     href="{{ route('student.course.show', $course) }}"
-                                                    class="inline-flex h-10 w-full items-center justify-center rounded-xl bg-emerald-50 px-4 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                                                    class="inline-flex h-10 w-full items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 transition hover:border-violet-200 hover:text-violet-700"
                                                 >
                                                     Review Course
                                                 </a>
