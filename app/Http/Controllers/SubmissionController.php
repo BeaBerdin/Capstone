@@ -10,6 +10,7 @@ use App\Services\GeminiEvaluationService;
 use App\Support\CertificateEligibility;
 use App\Support\AiAvailability;
 use App\Support\PrivateFiles;
+use App\Support\LessonSequence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -72,6 +73,13 @@ class SubmissionController extends Controller
                         auth()->id(),
                         self::STUDENT_ENROLLMENT_MESSAGE,
                         $assignment->getKey()
+                    );
+
+                    // Sequential lessons: a locked activity cannot be submitted.
+                    abort_if(
+                        LessonSequence::for($activity->course, (int) auth()->id())->isLocked($activity->lesson),
+                        403,
+                        'This activity is locked. Complete the previous lessons first.'
                     );
 
                     $submission = $this->saveStudentSubmission($request, $activity, $newFilePath, $obsoleteFilePath);

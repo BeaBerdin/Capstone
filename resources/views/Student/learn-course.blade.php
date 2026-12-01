@@ -293,6 +293,14 @@
 
         <div class="mx-auto max-w-375">
 
+            {{-- Sequential lessons: shown when a locked lesson or quiz was opened by URL. --}}
+            @if (session('error'))
+                <div class="mb-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="alert" data-test="course-error">
+                    <svg class="mt-0.5 h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+                    <span>{{ session('error') }}</span>
+                </div>
+            @endif
+
 
             {{-- =====================================================
                 BREADCRUMB
@@ -801,6 +809,9 @@
 
                                     $linkedActivity = $activityAssignments->get($lesson->id);
 
+                                    // Sequential lessons: locked until the lessons before it are completed.
+                                    $lockReason = isset($sequence) ? $sequence->lockReason($lesson) : null;
+
                                     $lessonUrl =
                                         $lessonType === 'activity' && $linkedActivity
                                             ? route('student.assignments.show', $linkedActivity)
@@ -1006,6 +1017,12 @@
 
 
 
+                                                @if($lockReason)
+                                                    <p class="mt-2 text-xs font-medium text-slate-500" data-test="lesson-lock-reason">
+                                                        {{ $lockReason }}
+                                                    </p>
+                                                @endif
+
                                                 {{-- QUIZ SCORE --}}
                                                 @if($lessonType === 'quiz' && $linkedQuizResult)
 
@@ -1125,7 +1142,21 @@
 
 
                                             {{-- BUTTON --}}
-                                            @if(($lessonType === 'quiz' && !$linkedQuiz) || ($lessonType === 'activity' && !$linkedActivity))
+                                            @if($lockReason)
+                                                <span
+                                                    class="inline-flex h-9 max-w-[16rem]
+                                                           items-center justify-center gap-1.5
+                                                           rounded-lg border border-slate-200 bg-slate-50
+                                                           px-3 text-xs font-semibold
+                                                           text-slate-500"
+                                                    title="{{ $lockReason }}"
+                                                    aria-disabled="true"
+                                                    data-test="lesson-locked"
+                                                >
+                                                    <svg class="h-3.5 w-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
+                                                    Locked
+                                                </span>
+                                            @elseif(($lessonType === 'quiz' && !$linkedQuiz) || ($lessonType === 'activity' && !$linkedActivity))
 
                                                 <span
                                                     class="inline-flex h-9

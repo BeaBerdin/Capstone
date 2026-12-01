@@ -9,6 +9,7 @@ use App\Models\Submission;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Support\PrivateFiles;
+use App\Support\LessonSequence;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -105,6 +106,8 @@ class PrivateFileController extends Controller
                     ->where('course_id', $course->id)
                     ->withAccess()
                     ->exists()
+                // Sequential lessons: no files of a lesson that is still locked.
+                && ! LessonSequence::for($course, (int) $user->id)->isLocked($lesson)
             );
     }
 

@@ -222,6 +222,15 @@ foreach (['stu_lesson', 'stu_complete', 'stu_take', 'stu_full', 'stu_pass75', 's
     $enroll($s, $a);
 }
 $enroll('stu_prog', $a, 'active', 25);
+// Sequential lessons (Dec 2026 panel revision): students who take Quiz 1 have
+// already completed the two published lessons before it.
+// stu_complete marks lesson 2 complete (Case-002), so lesson 1 is done.
+LessonProgress::create(['student_id' => $users['stu_complete']->id, 'lesson_id' => $a1->id, 'status' => 'completed', 'started_at' => now()->subDays(3), 'completed_at' => now()->subDays(2)]);
+foreach (['stu_take', 'stu_full', 'stu_pass75', 'stu_fail50', 'stu_points', 'stu_blank', 'stu_retake', 'stu_retake2', 'stu_passed', 'stu_rm1', 'stu_rm2', 'stu_rm3', 'stu_reviewer', 'stu_ai'] as $s) {
+    foreach ([$a1, $a2] as $done) {
+        LessonProgress::create(['student_id' => $users[$s]->id, 'lesson_id' => $done->id, 'status' => 'completed', 'started_at' => now()->subDays(3), 'completed_at' => now()->subDays(2)]);
+    }
+}
 LessonProgress::create(['student_id' => $users['stu_prog']->id, 'lesson_id' => $a1->id, 'status' => 'completed', 'started_at' => now()->subDays(2), 'completed_at' => now()->subDay()]);
 
 $result = fn (string $student, Quiz $quiz, int $score, int $total, int $attempt) => QuizResult::create([
@@ -279,7 +288,7 @@ CourseReview::create(['course_id' => $h->id, 'student_id' => $users['student2']-
 $p = $course($users['teacher'], $networking, 'Networking Fundamentals', 'published');
 $p1 = $textLesson($p, 'Networking Overview', 1, true, '<p>A network connects devices so they can share data.</p>');
 $p1->forceFill(['is_preview' => true])->save();
-$textLesson($p, 'IP Addressing', 2, true, '<p>Every device on a network needs an address.</p>');
+$p2 = $textLesson($p, 'IP Addressing', 2, true, '<p>Every device on a network needs an address.</p>');
 $p3 = $p->lessons()->create(['title' => 'Network Diagram Activity', 'lesson_type' => 'activity', 'content' => 'Draw a small office network and explain it.', 'lesson_order' => 3, 'is_published' => true]);
 $activityP = Assignment::create(['course_id' => $p->id, 'lesson_id' => $p3->id, 'title' => 'Network Diagram Activity', 'description' => 'Draw a small office network and explain it.', 'submission_type' => 'essay', 'answer_format' => 'text', 'max_score' => 100, 'is_activity' => true, 'is_published' => true]);
 // Old data from before due dates were removed: the stored due date is a month in the past.
@@ -306,6 +315,12 @@ foreach (['stu_take' => 'ai_take', 'stu_full' => 'ai_full', 'stu_pass75' => 'ai_
 }
 $makeUser('stu_act', 'Zara Castillo', 'student', $dept);
 Enrollment::create(['student_id' => $users['stu_act']->id, 'course_id' => $p->id, 'status' => 'active', 'enrolled_at' => now(), 'progress_percentage' => 0]);
+// Sequential lessons: the activity students of course P finished the two lessons before it.
+foreach (['stu_late', 'stu_act'] as $s) {
+    foreach ([$p1, $p2] as $done) {
+        LessonProgress::create(['student_id' => $users[$s]->id, 'lesson_id' => $done->id, 'status' => 'completed', 'started_at' => now()->subDays(2), 'completed_at' => now()->subDay()]);
+    }
+}
 
 /* Reviews on course A. */
 $review = CourseReview::create(['course_id' => $a->id, 'student_id' => $users['stu_reviewer']->id, 'rating' => 2, 'comment' => 'Visit my site for free answers!!!']);

@@ -72,9 +72,11 @@ def test_confirmation_uses_pathwise_modal_cancel_then_confirm(driver, wait):
     assert driver.current_url == start
     assert driver.find_elements(By.CSS_SELECTOR, 'button[data-confirm="Show this review again?"]')
 
+    count = len(driver.find_elements(By.CSS_SELECTOR, 'button[data-confirm="Show this review again?"]'))
     driver.find_element(By.CSS_SELECTOR, 'button[data-confirm="Show this review again?"]').click()
     pw_dialog(wait).find_element(By.CSS_SELECTOR, "[data-pw-dialog-confirm]").click()
-    wait.until(lambda d: not d.find_elements(By.CSS_SELECTOR, 'button[data-confirm="Show this review again?"]'))
+    wait.until(lambda d: "The review is visible again." in d.find_element(By.TAG_NAME, "body").text)
+    assert len(driver.find_elements(By.CSS_SELECTOR, 'button[data-confirm="Show this review again?"]')) == count - 1
 
 
 def test_quiz_submit_shows_review_modal(driver, wait):
@@ -117,3 +119,16 @@ def test_return_for_revision_feedback_uses_pathwise_prompt(driver, wait):
     field.send_keys(" - please add examples")
     dialog.find_element(By.CSS_SELECTOR, "[data-pw-dialog-confirm]").click()
     wait.until(lambda d: not d.find_elements(By.CSS_SELECTOR, f"form[action='{action}']"))
+
+
+def test_sequential_lessons_lock_later_lessons_and_block_direct_urls(driver, wait):
+    login(driver, wait, "stu_lesson")
+    course = fixture("courses", "a")
+    driver.get(url(f"/learn/{course}"))
+    wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, '[data-test="lesson-locked"]')))
+    assert "Complete \"Variables and Data Types\" first." in driver.find_element(By.TAG_NAME, "body").text
+
+    # Opening the quiz by URL goes back to the course page with the reason.
+    driver.get(url(f"/quiz/{fixture('quizzes', 'a')}/take"))
+    notice = wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, '[data-test="course-error"]')))
+    assert "/learn/" in driver.current_url and "This quiz is locked" in notice.text

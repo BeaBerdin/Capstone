@@ -68,6 +68,44 @@ def login(driver, wait, key: str) -> None:
     wait.until(lambda d: "/login" not in d.current_url)
 
 
+def pw_dialog_answer(driver, wait, accept: bool = True, text: str | None = None) -> str:
+    """Answer the PathWise modal that replaced the browser's alert/confirm/prompt
+    (Dec 2026 panel revision). Types ``text`` into a prompt first. Returns the
+    modal's message."""
+    dialog = wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, "dialog[data-pw-dialog][open]")))
+    message = dialog.find_element(By.CSS_SELECTOR, "[data-pw-dialog-message]").text
+    if text is not None:
+        field = dialog.find_element(By.CSS_SELECTOR, "[data-pw-dialog-input]")
+        field.clear()
+        field.send_keys(text)
+    button = "[data-pw-dialog-confirm]" if accept else "[data-pw-dialog-cancel]"
+    dialog.find_element(By.CSS_SELECTOR, button).click()
+    return message
+
+
+def pw_dialog_answer_if_present(driver, accept: bool = True, timeout: float = 2) -> bool:
+    """Confirm a PathWise modal only when one opens (e.g. unsaved changes)."""
+    try:
+        pw_dialog_answer(driver, WebDriverWait(driver, timeout), accept)
+        return True
+    except Exception:
+        return False
+
+
+def choose_quiz_settings(driver, grading: str = "highest", per_page: str = "5") -> None:
+    """Quiz Builder settings added after these cases were written (84fcbb2 and
+    the Dec 2026 revision): a grading method and 1/5/10 questions per page are
+    required. Picks them only when nothing is selected yet."""
+    from selenium.webdriver.support.ui import Select
+
+    radios = driver.find_elements(By.CSS_SELECTOR, "input[name=grading_method]")
+    if radios and not any(r.is_selected() for r in radios):
+        driver.execute_script("arguments[0].click();", driver.find_element(By.CSS_SELECTOR, f"input[name=grading_method][value={grading}]"))
+    selects = driver.find_elements(By.NAME, "questions_per_page")
+    if selects and not selects[0].get_attribute("value"):
+        Select(selects[0]).select_by_value(per_page)
+
+
 def page_text(driver) -> str:
     return driver.find_element(By.TAG_NAME, "body").text
 

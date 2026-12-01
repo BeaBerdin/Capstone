@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\LessonNavigation;
+use App\Support\LessonSequence;
 use App\Support\QuizGrade;
 use App\Support\QuizGrading;
 use App\Support\QuizSettings;
@@ -1220,6 +1221,14 @@ class QuizController extends Controller
         $quiz = $this->loadStudentQuiz($quiz, ['course', 'lesson', 'questions']);
         $studentId = (int) auth()->id();
 
+        // Sequential lessons: a quiz lesson waits for the lessons before it,
+        // and the final quiz for every lesson (also when opened by URL).
+        if ($locked = LessonSequence::for($quiz->course, $studentId)->quizLockReason($quiz)) {
+            return redirect()
+                ->route('student.learn.course', $quiz->course)
+                ->with('error', 'This quiz is locked. '.$locked);
+        }
+
         // A timed attempt whose time ran out is finalized now (works
         // without the scheduler): saved answers or 0%, per the quiz.
         QuizAttempts::finalizeExpired($studentId, [$quiz->id]);
@@ -1300,6 +1309,7 @@ class QuizController extends Controller
     public function autosave(Request $request, Quiz $quiz)
     {
         $quiz = $this->loadStudentQuiz($quiz, ['questions']);
+        $this->ensureQuizUnlocked($quiz);
 
         // Always answered in JSON (this app renders validation errors as
         // redirects outside api/*), so the page script can read it.
@@ -1339,6 +1349,7 @@ class QuizController extends Controller
     ) {
         $quiz = $this->loadStudentQuiz($quiz, ['questions', 'lesson', 'course.category', 'course.lessons']);
         $studentId = (int) auth()->id();
+        $this->ensureQuizUnlocked($quiz);
 
         $request->validate([
             'attempt_token' => ['nullable', 'string', 'alpha_num', 'size:40'],
@@ -1425,6 +1436,18 @@ class QuizController extends Controller
         QuizCompletion::afterAttempt($quiz, $studentId, (float) $result->percentage);
 
         return $this->afterRecorded($quiz, $studentId, $result);
+    }
+
+    /** Sequential lessons: a locked quiz cannot be saved or submitted. */
+    private function ensureQuizUnlocked(Quiz $quiz): void
+    {
+        $quiz->loadMissing('course');
+
+        abort_if(
+            LessonSequence::for($quiz->course, (int) auth()->id())->quizLocked($quiz),
+            403,
+            'This quiz is locked. Complete the previous lessons first.'
+        );
     }
 
     private function alreadySubmitted(Quiz $quiz)

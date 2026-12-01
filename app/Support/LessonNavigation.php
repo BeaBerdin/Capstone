@@ -5,7 +5,6 @@ namespace App\Support;
 use App\Models\Certificate;
 use App\Models\Course;
 use App\Models\Lesson;
-use App\Models\LessonProgress;
 use App\Models\Quiz;
 use Illuminate\Support\Collection;
 
@@ -15,9 +14,11 @@ use Illuminate\Support\Collection;
  * quizzes, readings and videos are all lessons, so an activity or a lesson
  * quiz follows its lesson's position. A standalone final quiz (a published
  * quiz without a lesson) comes last and stays locked until every published
- * lesson is completed, as on the course page.
+ * lesson is completed, as on the course page. Lessons are sequential
+ * (LessonSequence): a lesson stays locked until the lessons before it are
+ * completed, so "Next" shows the lock instead of linking into it.
  *
- * Navigation only: it never unlocks anything on the server.
+ * Navigation only: the server enforces the same locks itself.
  */
 class LessonNavigation
 {
@@ -60,11 +61,8 @@ class LessonNavigation
      */
     private static function items(Course $course, int $studentId): Collection
     {
-        $lessons = $course->lessons()
-            ->where('is_published', true)
-            ->orderBy('lesson_order')
-            ->orderBy('id')
-            ->get(['id', 'title', 'lesson_type', 'lesson_order']);
+        $sequence = LessonSequence::for($course, $studentId);
+        $lessons = $sequence->lessons;
 
         // A quiz lesson links straight to its published quiz; every other
         // lesson (and a quiz lesson without one) uses the lesson route, which
@@ -83,8 +81,8 @@ class LessonNavigation
             'url' => strtolower((string) $lesson->lesson_type) === 'quiz' && $lessonQuizzes->has($lesson->id)
                 ? route('student.quiz.take', $lessonQuizzes->get($lesson->id))
                 : route('student.lesson.view', $lesson),
-            'locked' => false,
-            'reason' => null,
+            'locked' => $sequence->isLocked($lesson),
+            'reason' => $sequence->isLocked($lesson) ? 'Complete the previous lesson first' : null,
         ])->values();
 
         $finalQuiz = Quiz::query()
@@ -94,13 +92,7 @@ class LessonNavigation
             ->first();
 
         if ($finalQuiz) {
-            $completed = LessonProgress::query()
-                ->where('student_id', $studentId)
-                ->where('status', 'completed')
-                ->whereIn('lesson_id', $lessons->pluck('id'))
-                ->count();
-
-            $locked = $completed < $lessons->count();
+            $locked = ! $sequence->allCompleted();
 
             $items->push([
                 'key' => 'quiz:'.$finalQuiz->id,

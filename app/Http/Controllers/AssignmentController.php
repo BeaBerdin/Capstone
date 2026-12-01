@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\LessonNavigation;
+use App\Support\LessonSequence;
 use App\Models\Assignment;
 use App\Models\Course;
 use App\Models\Lesson;
@@ -418,6 +419,14 @@ class AssignmentController extends Controller
             'course.teacher',
             'lesson',
         ]);
+
+        // Sequential lessons: an activity follows its lesson's lock.
+        if ($assignment->is_activity && $assignment->lesson && $assignment->course
+            && ($locked = LessonSequence::for($assignment->course, (int) auth()->id())->lockReason($assignment->lesson))) {
+            return redirect()
+                ->route('student.learn.course', $assignment->course)
+                ->with('error', 'This activity is locked. '.$locked);
+        }
 
         $submission = Submission::where(
                 'assignment_id',

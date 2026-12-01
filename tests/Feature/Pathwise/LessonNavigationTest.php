@@ -43,6 +43,14 @@ function navLesson(Course $course, string $title, int $order, array $attributes 
     ], $attributes));
 }
 
+/** Sequential lessons: mark lessons completed so the ones after them open. */
+function navComplete(User $student, Lesson ...$lessons): void
+{
+    foreach ($lessons as $lesson) {
+        LessonProgress::updateOrCreate(['student_id' => $student->id, 'lesson_id' => $lesson->id], ['status' => 'completed', 'completed_at' => now()]);
+    }
+}
+
 function navActivity(Course $course, string $title, int $order): Assignment
 {
     $lesson = navLesson($course, $title, $order, ['lesson_type' => 'activity']);
@@ -59,6 +67,7 @@ test('a lesson shows "Previous" and "Next" in the published lesson order', funct
     $first = navLesson($course, 'Intro to Networks', 1);
     $second = navLesson($course, 'IP Addresses', 2);
     $third = navLesson($course, 'Subnetting', 3);
+    navComplete($student, $first, $second);
 
     $this->actingAs($student)
         ->get(route('student.lesson.view', $second))
@@ -98,7 +107,7 @@ test('the first lesson has no Previous', function () {
 
 test('the last lesson shows Back to course instead of Next', function () {
     [$student, $course] = navCourse();
-    navLesson($course, 'Intro to Networks', 1);
+    navComplete($student, navLesson($course, 'Intro to Networks', 1));
     $last = navLesson($course, 'Wrap-up', 2);
 
     $this->actingAs($student)
@@ -133,6 +142,7 @@ test('a locked next step is shown disabled with the reason and is not a link', f
     $first = navLesson($course, 'Intro to Networks', 1);
     $last = navLesson($course, 'Wrap-up', 2);
     $finalQuiz = Quiz::create(['course_id' => $course->id, 'lesson_id' => null, 'title' => 'Final Exam', 'passing_score' => 60, 'is_published' => true]);
+    navComplete($student, $first);
 
     // Not all lessons completed: the final quiz is locked (as on the course page).
     $html = $this->actingAs($student)
@@ -160,7 +170,7 @@ test('a locked next step is shown disabled with the reason and is not a link', f
 
 test('an activity follows its lesson position, also right after a successful submission', function () {
     [$student, $course] = navCourse();
-    navLesson($course, 'Intro to Networks', 1);
+    navComplete($student, navLesson($course, 'Intro to Networks', 1));
     $activity = navActivity($course, 'Activity: Subnet a Network', 2);
     $next = navLesson($course, 'Routing Basics', 3);
 
@@ -181,17 +191,27 @@ test('an activity follows its lesson position, also right after a successful sub
 
 test('a quiz lesson page has the navigation, and Next links straight to the next quiz', function () {
     [$student, $course] = navCourse();
-    navLesson($course, 'Intro to Networks', 1);
+    navComplete($student, navLesson($course, 'Intro to Networks', 1));
     $quizLesson = navLesson($course, 'Checkpoint 1', 2, ['lesson_type' => 'quiz']);
     $quiz = Quiz::create(['course_id' => $course->id, 'lesson_id' => $quizLesson->id, 'title' => 'Checkpoint 1', 'passing_score' => 60, 'is_published' => true]);
     QuizQuestion::create(['quiz_id' => $quiz->id, 'question' => 'Q?', 'option_a' => 'Right', 'option_b' => 'Wrong', 'correct_answer' => 'A', 'points' => 1]);
     $quizLesson2 = navLesson($course, 'Checkpoint 2', 3, ['lesson_type' => 'quiz']);
     $quiz2 = Quiz::create(['course_id' => $course->id, 'lesson_id' => $quizLesson2->id, 'title' => 'Checkpoint 2', 'passing_score' => 60, 'is_published' => true]);
 
+    // Checkpoint 2 stays locked until Checkpoint 1 is passed.
     $this->actingAs($student)
         ->get(route('student.quiz.take', $quiz))
         ->assertOk()
         ->assertSee('Previous: Intro to Networks')
+        ->assertSee('Next: Checkpoint 2')
+        ->assertSee('data-test="lesson-nav-next-locked"', false)
+        ->assertDontSee('href="'.route('student.quiz.take', $quiz2).'"', false);
+
+    navComplete($student, $quizLesson);
+
+    $this->actingAs($student)
+        ->get(route('student.quiz.take', $quiz))
+        ->assertOk()
         ->assertSee('Next: Checkpoint 2')
         ->assertSee('href="'.route('student.quiz.take', $quiz2).'"', false);
 });
@@ -214,7 +234,7 @@ test('a standalone assignment shows only Back to course', function () {
 
 test('on phones the buttons stack full width with large tap targets and truncated titles', function () {
     [$student, $course] = navCourse();
-    navLesson($course, 'Intro to Networks', 1);
+    navComplete($student, navLesson($course, 'Intro to Networks', 1));
     $second = navLesson($course, 'A very long lesson title that would otherwise wrap onto several lines on a phone', 2);
     navLesson($course, 'Subnetting', 3);
 

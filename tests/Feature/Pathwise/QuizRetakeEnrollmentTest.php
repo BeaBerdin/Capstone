@@ -28,11 +28,12 @@ function quizRetakeSetup(string $enrollmentStatus): array
         'is_published' => true,
     ]);
 
-    Lesson::create([
+    // Sequential lessons: the quiz is lesson 2, open because lesson 1 is completed.
+    $quizLesson = Lesson::create([
         'course_id' => $course->id,
         'title' => 'Lesson 2',
         'content' => 'Content',
-        'lesson_type' => 'text',
+        'lesson_type' => 'quiz',
         'lesson_order' => 2,
         'is_preview' => false,
         'is_published' => true,
@@ -56,7 +57,8 @@ function quizRetakeSetup(string $enrollmentStatus): array
 
     $quiz = Quiz::create([
         'course_id' => $course->id,
-        'title' => 'Final Quiz',
+        'lesson_id' => $quizLesson->id,
+        'title' => 'Lesson Quiz',
         'passing_score' => 50,
         'is_published' => true,
     ]);

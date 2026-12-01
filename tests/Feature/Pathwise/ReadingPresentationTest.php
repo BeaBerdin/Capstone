@@ -83,7 +83,7 @@ test('legacy Reading stays escaped and viewing never completes a lesson', functi
         ->and($lesson->fresh()->sections)->toHaveCount(0);
 });
 
-test('Reading has one canonical Next Lesson before and after completion with unchanged next-type routing', function (string $nextType, bool $completed) {
+test('Reading has one canonical Next Lesson after completion (locked before) with unchanged next-type routing', function (string $nextType, bool $completed) {
     [$student, $course, $lesson] = readingPresentationFixture();
     $next = $course->lessons()->create([
         'title' => 'Next learning step', 'lesson_type' => $nextType,
@@ -99,9 +99,15 @@ test('Reading has one canonical Next Lesson before and after completion with unc
     }
     $response = $this->actingAs($student)->get(route('student.lesson.view', $lesson))->assertOk();
     $controls = readingNextControls($response->getContent());
-    expect($controls)->toHaveCount(1)
-        ->and($controls[0]->getAttribute('href'))->toBe($target)
-        ->and($controls[0]->hasAttribute('data-next-lesson'))->toBeTrue();
+    if ($completed) {
+        expect($controls)->toHaveCount(1)
+            ->and($controls[0]->getAttribute('href'))->toBe($target)
+            ->and($controls[0]->hasAttribute('data-next-lesson'))->toBeTrue();
+    } else {
+        // Sequential lessons: Next stays locked until this Reading is completed.
+        expect($controls)->toHaveCount(0);
+        $response->assertSee('data-test="lesson-nav-next-locked"', false)->assertDontSee('href="'.$target.'"', false);
+    }
     $response->assertSee('aria-label="Lesson navigation"', false);
     if ($completed) {
         $response->assertSee('Lesson completed')->assertDontSee('Mark as Complete');

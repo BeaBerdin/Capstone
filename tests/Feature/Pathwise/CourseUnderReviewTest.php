@@ -29,6 +29,8 @@ function underReviewFixture(string $status = 'published', string $enrollmentStat
     $activity = $al->assignments()->create(['course_id' => $course->id, 'title' => 'Activity', 'description' => 'Protected instructions', 'submission_type' => 'essay', 'answer_format' => 'either', 'max_score' => 100, 'is_activity' => true, 'is_published' => true]);
     $enrollment = Enrollment::create(['student_id' => $student->id, 'course_id' => $course->id, 'status' => $enrollmentStatus, 'enrolled_at' => now(), 'progress_percentage' => $enrollmentStatus === 'completed' ? 100 : 40, 'completed_at' => $enrollmentStatus === 'completed' ? now() : null]);
     LessonProgress::create(['student_id' => $student->id, 'lesson_id' => $reading->id, 'status' => 'completed', 'completed_at' => now()]);
+    // Sequential lessons: the document is done too, so the quiz and activity are open.
+    LessonProgress::create(['student_id' => $student->id, 'lesson_id' => $document->id, 'status' => 'completed', 'completed_at' => now()]);
     QuizResult::create(['student_id' => $student->id, 'quiz_id' => $quiz->id, 'score' => 1, 'total_items' => 1, 'percentage' => 100, 'remarks' => 'passed', 'attempt_number' => 1, 'completed_at' => now()]);
     Storage::disk('local')->put('assignment-submissions/own.txt', 'My submitted work');
     $submission = Submission::create(['student_id' => $student->id, 'assignment_id' => $activity->id, 'answer_text' => 'Original answer', 'file_path' => 'assignment-submissions/own.txt', 'score' => 90, 'feedback' => 'Reviewed', 'status' => 'graded', 'submitted_at' => now()]);

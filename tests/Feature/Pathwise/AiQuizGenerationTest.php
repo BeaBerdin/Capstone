@@ -317,6 +317,9 @@ test('generation of a new question returns a published quiz to draft and require
     $student = pathwiseUser('student');
     App\Models\Enrollment::create(['course_id' => $quiz->course_id, 'student_id' => $student->id,
         'status' => 'active', 'enrolled_at' => now(), 'progress_percentage' => 0]);
+    // Sequential lessons: the reading before the quiz lesson is completed.
+    App\Models\LessonProgress::create(['student_id' => $student->id, 'status' => 'completed', 'completed_at' => now(),
+        'lesson_id' => Lesson::where('course_id', $quiz->course_id)->where('lesson_order', 1)->value('id')]);
     $quiz->course->update(['status' => 'published']);
     $this->actingAs($student)->get(route('student.quiz.take', $quiz))->assertForbidden();
 

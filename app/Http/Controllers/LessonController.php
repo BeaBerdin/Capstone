@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\LessonNavigation;
+use App\Support\LessonSequence;
 use App\Support\CertificateEligibility;
 use App\Support\QuizAttempts;
 use App\Support\QuizGrading;
@@ -339,7 +340,11 @@ class LessonController extends Controller
             ->orderBy(
                 'lesson_order'
             )
+            ->orderBy('id')
             ->get();
+
+        // Sequential lessons: which lessons and quizzes are still locked.
+        $sequence = LessonSequence::for($course, (int) auth()->id());
 
         return view(
             'Student.learn-course',
@@ -347,7 +352,8 @@ class LessonController extends Controller
                 'course',
                 'lessons',
                 'certificate',
-                'certificateBlockers'
+                'certificateBlockers',
+                'sequence'
             )
         );
     }
@@ -358,6 +364,14 @@ class LessonController extends Controller
         $this->ensureStudentCanAccessLesson(
             $lesson
         );
+
+        // Sequential lessons: a locked lesson (also a quiz or activity
+        // lesson) opened by direct URL goes back to the course page.
+        if ($locked = LessonSequence::for($lesson->course, (int) auth()->id())->lockReason($lesson)) {
+            return redirect()
+                ->route('student.learn.course', $lesson->course)
+                ->with('error', 'This lesson is locked. '.$locked);
+        }
 
         // Timed quiz attempts whose time ran out are finalized first.
         QuizAttempts::finalizeExpired(
@@ -542,6 +556,13 @@ class LessonController extends Controller
         DB::transaction(function () use ($lesson) {
             $course = Course::query()->lockForUpdate()->findOrFail($lesson->course_id);
             $lesson = $course->lessons()->lockForUpdate()->findOrFail($lesson->id)->setRelation('course', $course);
+
+            // Sequential lessons: a locked lesson cannot be completed.
+            abort_if(
+                LessonSequence::for($course, (int) auth()->id())->isLocked($lesson),
+                403,
+                'This lesson is locked. Complete the previous lessons first.'
+            );
 
             if (strtolower(trim((string) $lesson->lesson_type)) === 'activity') {
                 $activity = Assignment::lockStudentActivity(

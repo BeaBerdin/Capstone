@@ -12,7 +12,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import Select
 
-from conftest import fixture as F, login, page_text, url
+from conftest import fixture as F, login, page_text, choose_quiz_settings, pw_dialog_answer, pw_dialog_answer_if_present, url
 
 
 # ---------------------------------------------------------------- helpers
@@ -38,12 +38,10 @@ def choose(driver, question_id, letter):
 
 
 def submit_quiz(driver, wait, accept_warning=None):
+    """Submit through the PathWise review modal (shown on every manual
+    submit since the Dec 2026 revision). accept_warning=False cancels."""
     click(driver, driver.find_element(By.ID, "quizSubmitButton"))
-    if accept_warning is not None:
-        alert = wait.until(EC.alert_is_present())
-        text = alert.text
-        alert.accept() if accept_warning else alert.dismiss()
-        return text
+    return pw_dialog_answer(driver, wait, accept=accept_warning is not False)
 
 
 def answer_quiz(driver, wait, letters):
@@ -55,7 +53,7 @@ def answer_quiz(driver, wait, letters):
 
 
 def accept_confirm(wait):
-    wait.until(EC.alert_is_present()).accept()
+    pw_dialog_answer(wait._driver, wait)
 
 
 def forged_post(driver, path):
@@ -116,12 +114,10 @@ def generate_with_gemini(driver, lesson, count="3"):
     driver.get(url(f"/teacher/lessons/{lesson}/quiz"))
     fill(driver, "title", "Quiz: Data Basics")
     fill(driver, "passing_score", "75")
+    choose_quiz_settings(driver)
     Select(driver.find_element(By.NAME, "question_count")).select_by_value(count)
     click(driver, driver.find_element(By.CSS_SELECTOR, "[data-ai-generate-button]"))
-    try:
-        driver.switch_to.alert.accept()
-    except Exception:
-        pass
+    pw_dialog_answer_if_present(driver)
 
 
 def new_assignment(driver, title, kind, ai=False):
@@ -212,6 +208,7 @@ def test_case_006_teacher_creates_quiz_with_question(driver, wait, snap):
     driver.get(url(f"/teacher/lessons/{F('lessons', 'b1')}/quiz"))
     fill(driver, "title", "HTML Basics Quiz")
     fill(driver, "passing_score", "80")
+    choose_quiz_settings(driver)
     fill(driver, "new_question[question]", "Which tag creates a hyperlink?")
     for letter, text in zip("abcd", ["<p>", "<a>", "<img>", "<ul>"]):
         fill(driver, f"new_question[option_{letter}]", text)
@@ -229,6 +226,7 @@ def test_case_007_publish_without_questions_refused(driver, wait, snap):
     driver.get(url(f"/teacher/lessons/{F('lessons', 'b2')}/quiz"))
     fill(driver, "title", "CSS Basics Quiz")
     fill(driver, "passing_score", "75")
+    choose_quiz_settings(driver)
     click(driver, driver.find_element(By.CSS_SELECTOR, "button[name=intent][value=publish]"))
     assert shows(driver, wait, "Add at least one complete question before publishing the quiz.")
     snap("browser-result")
@@ -239,6 +237,7 @@ def test_case_008_correct_answer_must_have_option(driver, wait, snap):
     driver.get(url(f"/teacher/lessons/{F('lessons', 'b3')}/quiz"))
     fill(driver, "title", "JavaScript Basics Quiz")
     fill(driver, "passing_score", "75")
+    choose_quiz_settings(driver)
     fill(driver, "new_question[question]", "Which keyword declares a variable?")
     fill(driver, "new_question[option_a]", "let")
     fill(driver, "new_question[option_b]", "echo")
@@ -252,6 +251,7 @@ def test_case_008_correct_answer_must_have_option(driver, wait, snap):
 def test_case_009_teacher_publishes_quiz(driver, wait, snap):
     login(driver, wait, "teacher")
     driver.get(url(f"/teacher/lessons/{F('lessons', 'b4')}/quiz"))
+    choose_quiz_settings(driver)  # an older quiz: grading and questions per page must be chosen
     click(driver, driver.find_element(By.CSS_SELECTOR, "button[name=intent][value=publish]"))
     assert shows(driver, wait, "Quiz published.")
     assert driver.find_elements(By.CSS_SELECTOR, "button[name=intent][value=unpublish]")
@@ -332,7 +332,7 @@ def test_case_018_unanswered_question_warning(driver, wait, snap):
     for question_id, letter in zip(F("questions")[:3], "ABC"):
         choose(driver, question_id, letter)
     warning = submit_quiz(driver, wait, accept_warning=False)
-    assert warning == "You have 1 unanswered question(s). Submit anyway?"
+    assert "You answered 3 of 4 questions." in warning and "Not answered: question 4." in warning
     assert "/take" in driver.current_url
     snap("browser-result", driver.find_element(By.ID, "quizSubmitButton"))
 
@@ -377,7 +377,7 @@ def test_case_023_unanswered_question_counts_as_wrong(driver, wait, snap):
     login(driver, wait, "stu_blank")
     driver.get(url(f"/quiz/{F('quizzes', 'a')}/take"))
     warning = answer_quiz(driver, wait, ["A", "B", "C", None])
-    assert warning == "You have 1 unanswered question(s). Submit anyway?"
+    assert "Not answered: question 4." in warning
     assert shows(driver, wait, "Latest score: 75.0%")
     snap("browser-result", element_with_text(driver, "Latest score: 75.0%", "p"))
 
@@ -479,7 +479,7 @@ def test_case_033_late_enrollee_activity_counts_without_due_date(driver, wait, s
     click(driver, driver.find_element(By.CSS_SELECTOR, "form[action$='/submit'] button[type=submit]"))
     assert shows(driver, wait, "Assignment submitted successfully.")
     driver.get(url(f"/learn/{F('courses', 'p')}"))
-    assert shows(driver, wait, "1 of 3 lessons")
+    assert shows(driver, wait, "3 of 3 lessons")  # lessons 1-2 done first (sequential lessons)
     snap("browser-result", element_with_text(driver, "Course Progress", "p"))
 
 # ---------------------------------------------- Create Assignment (Teacher)
@@ -585,7 +585,7 @@ def test_case_043_submitting_activity_completes_lesson(driver, wait, snap):
     submit_answer(driver, "My diagram shows a router, a switch and three computers.")
     assert shows(driver, wait, "Assignment submitted successfully.")
     driver.get(url(f"/learn/{F('courses', 'p')}"))
-    assert shows(driver, wait, "1 of 3 lessons")
+    assert shows(driver, wait, "3 of 3 lessons")  # lessons 1-2 done first (sequential lessons)
     snap("browser-result", element_with_text(driver, "Network Diagram Activity", "*[self::p or self::h3 or self::h4]"))
 
 # ---------------------------------------------- AI Evaluation and Grading of Submissions (Teacher)
@@ -739,9 +739,7 @@ def test_case_059_reject_course_with_feedback(driver, wait, snap):
     login(driver, wait, "dean")
     driver.get(url("/courses"))
     click(driver, driver.find_element(By.CSS_SELECTOR, f"form[action$='/courses/{F('courses', 'd')}/reject'] button"))
-    prompt = wait.until(EC.alert_is_present())
-    prompt.send_keys("Please add learning objectives and a final assessment.")
-    prompt.accept()
+    pw_dialog_answer(driver, wait, text="Please add learning objectives and a final assessment.")
     assert shows(driver, wait, "Course returned to the teacher for revision.")
     click(driver, driver.find_element(By.CSS_SELECTOR, "button[aria-label='Preview Mobile App Development']"))
     feedback = wait.until(EC.visibility_of_element_located((By.XPATH, "//dialog[@open]//p[contains(., 'Please add learning objectives')]")))
@@ -753,12 +751,11 @@ def test_case_060_reject_needs_five_character_feedback(driver, wait, snap):
     login(driver, wait, "dean")
     driver.get(url("/courses"))
     click(driver, driver.find_element(By.CSS_SELECTOR, f"form[action$='/courses/{F('courses', 'd2')}/reject'] button"))
-    prompt = wait.until(EC.alert_is_present())
-    prompt.send_keys("Fix")
-    prompt.accept()
-    alert = wait.until(EC.alert_is_present())
-    assert alert.text == "Please write at least 5 characters of feedback."
-    alert.accept()
+    dialog = wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, "dialog[data-pw-dialog][open]")))
+    dialog.find_element(By.CSS_SELECTOR, "[data-pw-dialog-input]").send_keys("Fix")
+    dialog.find_element(By.CSS_SELECTOR, "[data-pw-dialog-confirm]").click()
+    assert "Please write at least 5 characters of feedback." in dialog.text
+    dialog.find_element(By.CSS_SELECTOR, "[data-pw-dialog-cancel]").click()
     assert driver.find_elements(By.CSS_SELECTOR, f"form[action$='/courses/{F('courses', 'd2')}/approve']")
     snap("browser-result", driver.find_element(By.CSS_SELECTOR, f"form[action$='/courses/{F('courses', 'd2')}/approve']"))
 

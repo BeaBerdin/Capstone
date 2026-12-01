@@ -18,9 +18,9 @@ import time
 import pytest
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
-from selenium.webdriver.support.ui import Select
+from selenium.webdriver.support.ui import Select, WebDriverWait
 
-from conftest import ARTIFACTS, fixture as F, login, page_text, url
+from conftest import ARTIFACTS, fixture as F, login, page_text, choose_quiz_settings, pw_dialog_answer, pw_dialog_answer_if_present, url
 
 # Case metadata for the Integration Testing document and the Chapter III summary table.
 # (module 1, integration process, module 2, pre-condition, expected result, simulated service)
@@ -96,14 +96,11 @@ def fill(driver, name, value):
 
 
 def accept_confirm(wait):
-    wait.until(EC.alert_is_present()).accept()
+    pw_dialog_answer(wait._driver, wait)
 
 
 def accept_if_confirm(driver):
-    try:
-        driver.switch_to.alert.accept()
-    except Exception:
-        pass
+    pw_dialog_answer_if_present(driver)
 
 
 def take_quiz(driver, wait, letters_by_question):
@@ -115,6 +112,7 @@ def take_quiz(driver, wait, letters_by_question):
     for name, letter in zip(names, letters_by_question):
         click(driver, driver.find_element(By.CSS_SELECTOR, f"input[name='{name}'][value='{letter}']"))
     click(driver, driver.find_element(By.ID, "quizSubmitButton"))
+    pw_dialog_answer(driver, WebDriverWait(driver, 20))  # PathWise review modal
     return len(names)
 
 
@@ -233,6 +231,7 @@ def test_integ_06_ai_generated_quiz_taken_by_student(driver, wait, fig):
     driver.get(url(f"/teacher/lessons/{lesson}/quiz"))
     fill(driver, "title", "Quiz: Data Basics")
     fill(driver, "passing_score", "75")
+    choose_quiz_settings(driver)
     Select(driver.find_element(By.NAME, "question_count")).select_by_value("3")
     click(driver, driver.find_element(By.CSS_SELECTOR, "[data-ai-generate-button]"))
     accept_if_confirm(driver)
@@ -256,11 +255,17 @@ def test_integ_06_ai_generated_quiz_taken_by_student(driver, wait, fig):
     driver.get(url(f"/marketplace/{course}"))
     click(driver, driver.find_element(By.CSS_SELECTOR, "[data-enroll-button]"))
     wait.until(lambda d: f"/marketplace/{course}" not in d.current_url or "enrolled" in page_text(d).lower())
+    # Sequential lessons: complete the reading before the quiz lesson opens.
+    driver.get(url(f"/learn/{course}"))
+    click(driver, driver.find_element(By.XPATH, "//a[contains(@href, '/lesson/') and (contains(., 'Start') or contains(., 'Continue'))]"))
+    click(driver, element_with_text(driver, "Mark as Complete", "button"))
+    assert shows(driver, wait, "Lesson marked as completed.")
     driver.get(url(f"/lesson/{lesson}"))
     assert shows(driver, wait, "Which Python structure stores key-value pairs?")
     assert take_quiz(driver, wait, ["A", "A", "A"]) == 3
-    assert shows(driver, wait, "Latest score: 100.0%")
-    fig(2, element_with_text(driver, "Latest score: 100.0%", "p"))
+    # New quizzes choose a grading method (Highest here), so the label says so.
+    assert shows(driver, wait, "Highest score: 100.0%")
+    fig(2, element_with_text(driver, "Highest score: 100.0%", "p"))
 
 
 def test_integ_07_failing_score_then_retake(driver, wait, fig):

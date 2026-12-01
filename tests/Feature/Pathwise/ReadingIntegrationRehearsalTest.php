@@ -71,6 +71,8 @@ test('template to rich Reading to approved Student display preserves guidance an
         ->assertSee('<strong>Additional context</strong>', false)->assertSee('data-reading-material', false);
     $document = \Dom\HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR);
     $next = array_filter(iterator_to_array($document->querySelectorAll('a')), fn ($link) => $link->hasAttribute('data-next-lesson'));
-    expect($next)->toHaveCount(1)->and(LessonProgress::where('lesson_id', $first->id)->where('student_id', $student->id)->sole()->status)->toBe('in_progress');
+    // Sequential lessons: Next is locked until the first Reading is completed.
+    expect($next)->toHaveCount(0)->and(LessonProgress::where('lesson_id', $first->id)->where('student_id', $student->id)->sole()->status)->toBe('in_progress');
+    $response->assertSee('data-test="lesson-nav-next-locked"', false);
     foreach ($lessons->skip(1) as $lesson) expect($lesson->fresh()->content)->toBe($lesson->content);
 });
