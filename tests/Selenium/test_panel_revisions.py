@@ -1,0 +1,119 @@
+"""Browser checks for the Dec 2026 panel revisions.
+
+Runs on the disposable PathWise instance from conftest.py (own SQLite,
+generated passwords, no outbound network). Run one file at a time:
+
+    PATHWISE_PHP_BINARY=... python -m pytest tests/Selenium/test_panel_revisions.py -q
+"""
+
+from selenium.common.exceptions import NoAlertPresentException
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support import expected_conditions as EC
+
+from conftest import fixture, login, url
+
+
+def no_native_dialog(driver):
+    try:
+        driver.switch_to.alert
+    except NoAlertPresentException:
+        return True
+    return False
+
+
+def pw_dialog(wait):
+    return wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, "dialog[data-pw-dialog][open]")))
+
+
+def test_register_password_rules_update_live_and_toggle(driver, wait):
+    driver.get(url("/register"))
+    password = wait.until(EC.visibility_of_element_located((By.ID, "password")))
+    confirm = driver.find_element(By.ID, "password_confirmation")
+
+    def states():
+        return {li.get_attribute("data-password-rule"): li.get_attribute("data-state")
+                for li in driver.find_elements(By.CSS_SELECTOR, '[data-password-checklist="password"] li')}
+
+    assert states()["min:8"] == "pending"
+    password.send_keys("abc")
+    assert states()["min:8"] == "failed"
+    password.send_keys("defgh")
+    confirm.send_keys("abcdefgX")
+    assert states() == {"min:8": "passed", "match": "failed"}
+    confirm.send_keys("\b" + "h")
+    assert states()["match"] == "passed"
+
+    toggle = driver.find_element(By.CSS_SELECTOR, '[data-password-toggle="password"]')
+    toggle.click()
+    assert password.get_attribute("type") == "text" and toggle.get_attribute("aria-pressed") == "true"
+    toggle.click()
+    assert password.get_attribute("type") == "password"
+
+
+def test_login_has_password_toggle(driver, wait):
+    driver.get(url("/login"))
+    password = wait.until(EC.visibility_of_element_located((By.ID, "password")))
+    driver.find_element(By.CSS_SELECTOR, '[data-password-toggle="password"]').click()
+    assert password.get_attribute("type") == "text"
+
+
+def test_confirmation_uses_pathwise_modal_cancel_then_confirm(driver, wait):
+    login(driver, wait, "edp")
+    driver.get(url("/course-reviews"))
+    button = wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR, 'button[data-confirm="Show this review again?"]')))
+    start = driver.current_url
+
+    button.click()
+    dialog = pw_dialog(wait)
+    assert no_native_dialog(driver)
+    assert "Show this review again?" in dialog.text
+    dialog.find_element(By.CSS_SELECTOR, "[data-pw-dialog-cancel]").click()
+    wait.until(EC.invisibility_of_element_located((By.CSS_SELECTOR, "dialog[data-pw-dialog]")))
+    assert driver.current_url == start
+    assert driver.find_elements(By.CSS_SELECTOR, 'button[data-confirm="Show this review again?"]')
+
+    driver.find_element(By.CSS_SELECTOR, 'button[data-confirm="Show this review again?"]').click()
+    pw_dialog(wait).find_element(By.CSS_SELECTOR, "[data-pw-dialog-confirm]").click()
+    wait.until(lambda d: not d.find_elements(By.CSS_SELECTOR, 'button[data-confirm="Show this review again?"]'))
+
+
+def test_quiz_submit_shows_review_modal(driver, wait):
+    login(driver, wait, "stu_retake")
+    driver.get(url(f"/quiz/{fixture('quizzes', 'a')}/take"))
+    submit = wait.until(EC.element_to_be_clickable((By.ID, "quizSubmitButton")))
+
+    submit.click()
+    dialog = pw_dialog(wait)
+    assert no_native_dialog(driver)
+    assert "Not answered" in dialog.text and "You answered 0 of" in dialog.text
+    dialog.find_element(By.CSS_SELECTOR, "[data-pw-dialog-cancel]").click()
+    wait.until(EC.invisibility_of_element_located((By.CSS_SELECTOR, "dialog[data-pw-dialog]")))
+    assert "/take" in driver.current_url
+
+    for radio in driver.find_elements(By.CSS_SELECTOR, "#quizForm input[type=radio][value='A'], form input[type=radio][value='A']"):
+        if radio.is_displayed():
+            driver.execute_script("arguments[0].click();", radio)
+    submit.click()
+    dialog = pw_dialog(wait)
+    dialog.find_element(By.CSS_SELECTOR, "[data-pw-dialog-confirm]").click()
+    wait.until(lambda d: "/take" not in d.current_url)
+
+
+def test_return_for_revision_feedback_uses_pathwise_prompt(driver, wait):
+    login(driver, wait, "edp")
+    driver.get(url("/courses"))
+    form = wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, "form[action$='/reject']")))
+    action = form.get_attribute("action")
+    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", form)
+    form.find_element(By.CSS_SELECTOR, "button[type=submit]").click()
+
+    dialog = pw_dialog(wait)
+    assert no_native_dialog(driver)
+    field = dialog.find_element(By.CSS_SELECTOR, "[data-pw-dialog-input]")
+    field.send_keys("abc")
+    dialog.find_element(By.CSS_SELECTOR, "[data-pw-dialog-confirm]").click()
+    assert "at least 5 characters" in dialog.text and dialog.is_displayed()
+
+    field.send_keys(" - please add examples")
+    dialog.find_element(By.CSS_SELECTOR, "[data-pw-dialog-confirm]").click()
+    wait.until(lambda d: not d.find_elements(By.CSS_SELECTOR, f"form[action='{action}']"))

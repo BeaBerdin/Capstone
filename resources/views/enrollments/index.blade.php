@@ -107,7 +107,7 @@
 
                                     <form action="{{ route('enrollments.destroy', $enrollment) }}"
                                           method="POST"
-                                          onsubmit="return confirm('Delete this enrollment?')">
+                                          data-confirm="Delete this enrollment?" data-confirm-tone="danger">
                                         @csrf
                                         @method('DELETE')
 

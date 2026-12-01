@@ -475,7 +475,7 @@
                                                 <button
                                                     type="submit"
                                                     class="h-8 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white transition hover:bg-red-700"
-                                                    onclick="return confirm('Delete recommendation?')"
+                                                    data-confirm="Delete recommendation?" data-confirm-tone="danger"
                                                 >
                                                     Delete
                                                 </button>

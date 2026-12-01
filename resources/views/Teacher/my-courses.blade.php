@@ -1110,7 +1110,7 @@
                                         <form
                                             action="{{ route('teacher.courses.destroy', $course) }}"
                                             method="POST"
-                                            onsubmit="return confirm('Are you sure you want to delete this course? This action cannot be undone.');"
+                                            data-confirm="Are you sure you want to delete this course? This action cannot be undone." data-confirm-tone="danger"
                                         >
                                             @csrf
                                             @method('DELETE')

@@ -701,7 +701,7 @@
                                                     <form
                                                         action="{{ route('users.update-status', $user) }}"
                                                         method="POST"
-                                                        onsubmit="return confirm('{{ $isActive ? 'Deactivate' : 'Activate' }} this account?')"
+                                                        data-confirm="{{ $isActive ? 'Deactivate' : 'Activate' }} this account?" data-confirm-tone="{{ $isActive ? 'danger' : 'primary' }}"
                                                     >
                                                         @csrf
                                                         @method('PATCH')
@@ -737,7 +737,7 @@
                                                     <form
                                                         action="{{ route('users.verify-email', $user) }}"
                                                         method="POST"
-                                                        onsubmit="return confirm('Mark this email address as verified?')"
+                                                        data-confirm="Mark this email address as verified?"
                                                     >
                                                         @csrf
                                                         @method('PATCH')

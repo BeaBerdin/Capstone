@@ -37,7 +37,7 @@
 
         <x-pw.form-footer submit="Save Changes" :cancel-url="route('departments.index')">
             <button type="submit" form="delete-department"
-                    onclick="return confirm('Are you sure you want to delete this department?');"
+                    data-confirm="Are you sure you want to delete this department?" data-confirm-tone="danger"
                     class="sad-btn border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 sm:ml-auto">
                 Delete
             </button>

@@ -93,7 +93,7 @@
                                     @csrf
                                     <button
                                         type="submit"
-                                        onclick="return confirm('Show this review again?')"
+                                        data-confirm="Show this review again?"
                                         class="pw-btn-secondary h-9 w-full rounded-lg px-3 text-xs font-semibold"
                                     >
                                         Unhide

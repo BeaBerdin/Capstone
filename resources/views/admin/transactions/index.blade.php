@@ -511,7 +511,7 @@
 
                                                 <button
                                                     type="submit"
-                                                    onclick="return confirm('Approve this transaction and enroll the student?')"
+                                                    data-confirm="Approve this transaction and enroll the student?" data-confirm-tone="success" data-confirm-button="Approve"
                                                     class="inline-flex items-center rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-emerald-700"
                                                 >
                                                     Approve
@@ -530,7 +530,7 @@
 
                                                 <button
                                                     type="submit"
-                                                    onclick="return confirm('Reject this transaction?')"
+                                                    data-confirm="Reject this transaction?" data-confirm-tone="danger"
                                                     class="inline-flex items-center rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-semibold text-white transition hover:bg-red-700"
                                                 >
                                                     Reject

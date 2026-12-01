@@ -1,3 +1,4 @@
+import './dialogs';
 import './charts';
 
 // Load the editor only on lesson forms, including forms reached through Livewire.

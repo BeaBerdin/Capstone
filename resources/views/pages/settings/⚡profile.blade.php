@@ -471,7 +471,7 @@ new #[Title('Profile settings')] class extends Component {
                             <button
                                 type="button"
                                 wire:click="removeProfilePhoto"
-                                wire:confirm="Remove your current profile photo?"
+                                data-confirm="Remove your current profile photo?" data-confirm-tone="danger" data-confirm-button="Remove"
                                 class="text-sm font-semibold
                                        text-red-600 transition
                                        hover:text-red-700
@@ -605,7 +605,7 @@ new #[Title('Profile settings')] class extends Component {
                                     <button type="button" wire:click="resendPendingEmail" class="text-sm font-semibold text-violet-700 hover:text-violet-800 hover:underline" data-test="pending-email-resend">
                                         {{ __('Resend') }}
                                     </button>
-                                    <button type="button" wire:click="cancelPendingEmail" wire:confirm="Cancel the email change? Your email stays {{ auth()->user()->email }}." class="text-sm font-semibold text-red-700 hover:text-red-800 hover:underline" data-test="pending-email-cancel">
+                                    <button type="button" wire:click="cancelPendingEmail" data-confirm="Cancel the email change? Your email stays {{ auth()->user()->email }}." data-confirm-button="Cancel change" data-confirm-tone="danger" class="text-sm font-semibold text-red-700 hover:text-red-800 hover:underline" data-test="pending-email-cancel">
                                         {{ __('Cancel') }}
                                     </button>
                                 </div>

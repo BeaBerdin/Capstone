@@ -109,7 +109,7 @@
                                     action="{{ route('super-admin.departments.destroy', $department) }}"
                                     method="POST"
                                     class="flex-1"
-                                    onsubmit="return confirm('Are you sure you want to delete this department?')"
+                                    data-confirm="Are you sure you want to delete this department?" data-confirm-tone="danger"
                                 >
                                     @csrf
                                     @method('DELETE')

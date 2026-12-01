@@ -1465,7 +1465,7 @@
                     <form
                         method="POST"
                         action="{{ route('teacher.student-removal-requests.store', $course) }}"
-                        onsubmit="return confirm('Submit this student removal request to the Department Head?');"
+                        data-confirm="Submit this student removal request to the Department Head?"
                     >
                         @csrf
 

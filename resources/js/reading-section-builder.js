@@ -177,8 +177,21 @@ function start() {
     for (const [root, state] of builders) if (!root.isConnected) state.destroy();
     document.querySelectorAll('[data-section-builder]').forEach(initializeSectionBuilder);
 }
+// Unsaved changes: stop the navigation, ask in the PathWise modal, and
+// navigate again only when the teacher chooses to leave.
+let leaveConfirmed = false;
 document.addEventListener('livewire:navigate', event => {
-    if ([...builders.values()].some(state => state.dirty && !state.submitting) && !window.confirm(dirtyMessage)) event.preventDefault();
+    if (leaveConfirmed) { leaveConfirmed = false; return; }
+    if (![...builders.values()].some(state => state.dirty && !state.submitting)) return;
+
+    event.preventDefault();
+    const url = event.detail?.url?.toString?.() ?? event.detail?.url;
+    window.pwDialog.confirm(dirtyMessage, { title: 'Leave without saving?', confirmText: 'Leave page', cancelText: 'Stay', tone: 'danger' })
+        .then(confirmed => {
+            if (!confirmed || !url) return;
+            leaveConfirmed = true;
+            if (window.Livewire?.navigate) window.Livewire.navigate(url); else window.location.href = url;
+        });
 });
 // Cleanup only after navigation is accepted. Cancellation must leave DOM, files, and undo history intact.
 document.addEventListener('livewire:navigating', () => [...builders.values()].forEach(state => state.destroy()));

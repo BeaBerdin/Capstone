@@ -70,7 +70,7 @@
                             @csrf
                             @method('DELETE')
 
-                            <button onclick="return confirm('Delete this assignment?')"
+                            <button data-confirm="Delete this assignment?" data-confirm-tone="danger"
                                     class="text-sm font-semibold text-red-600 hover:text-red-700">
                                 Delete
                             </button>

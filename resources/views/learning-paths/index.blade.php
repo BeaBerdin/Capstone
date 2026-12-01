@@ -76,7 +76,7 @@
                                         @method('DELETE')
 
                                         <button class="text-sm font-semibold text-red-600 hover:text-red-700"
-                                                onclick="return confirm('Delete this learning path?')">
+                                                data-confirm="Delete this learning path?" data-confirm-tone="danger">
                                             Delete
                                         </button>
                                     </form>

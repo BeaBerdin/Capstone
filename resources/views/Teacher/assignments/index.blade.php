@@ -178,7 +178,7 @@
                                     <form
                                         method="POST"
                                         action="{{ route('teacher.assignments.destroy', $assignment) }}"
-                                        onsubmit="return confirm('Delete this assignment? This will also delete its submissions.');"
+                                        data-confirm="Delete this assignment? This will also delete its submissions." data-confirm-tone="danger"
                                     >
                                         @csrf
                                         @method('DELETE')

@@ -152,7 +152,9 @@
                             </p>
                             @else
                             <form method="POST" action="{{ route('super-admin.student-applications.approve', $application) }}"
-                                  onsubmit="if (!confirm('Approve this application? The {{ $who }} will be emailed a link to verify their email.')) { return false; } this.querySelector('button').disabled = true;">
+                                  data-confirm="Approve this application? The {{ $who }} will be emailed a link to verify their email."
+                                  data-confirm-title="Approve application" data-confirm-button="Approve" data-confirm-tone="success"
+                                  onsubmit="this.querySelector('button').disabled = true;">
                                 @csrf
                                 @if ($isTeacher)
                                     <label class="mb-3 flex items-start gap-2 text-sm text-slate-700">

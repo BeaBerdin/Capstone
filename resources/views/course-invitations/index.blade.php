@@ -54,7 +54,7 @@
             </section>
 
             <section aria-labelledby="manage-invitations" class="space-y-4"
-                     onclick="const button = event.target.closest('[data-copy]'); if (button) { const fallback = () => window.prompt('Copy this value:', button.dataset.copy); if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(button.dataset.copy).then(() => { button.textContent = 'Copied'; setTimeout(() => { button.textContent = button.dataset.copyLabel; }, 1800); }, fallback); } else { fallback(); } }">
+                     onclick="const button = event.target.closest('[data-copy]'); if (button) { const fallback = () => window.pwDialog.prompt('Copy it manually: select the text below and press Ctrl+C.', { title: 'Copy this value', value: button.dataset.copy, readonly: true, confirmText: 'Done' }); if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(button.dataset.copy).then(() => { button.textContent = 'Copied'; setTimeout(() => { button.textContent = button.dataset.copyLabel; }, 1800); }, fallback); } else { fallback(); } }">
                 <h2 id="manage-invitations" class="text-lg font-semibold text-slate-900">Your invitations</h2>
 
                 @forelse ($invitations as $invitation)
@@ -99,7 +99,7 @@
 
                             @if (! $invitation->deactivated_at && ! $invitation->parentInvitation?->deactivated_at)
                                 <form method="POST" action="{{ route('course-invitations.destroy', $invitation) }}"
-                                      onsubmit="return confirm('{{ $private ? 'Deactivate this private invitation?' : 'Deactivate this code and the private invitations sent from it?' }}')">
+                                      data-confirm="{{ $private ? 'Deactivate this private invitation?' : 'Deactivate this code and the private invitations sent from it?' }}" data-confirm-tone="danger" data-confirm-button="Deactivate">
                                     @csrf
                                     @method('DELETE')
                                     <button type="submit" class="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50">

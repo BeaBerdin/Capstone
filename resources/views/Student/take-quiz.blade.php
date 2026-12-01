@@ -442,33 +442,58 @@
             }
         }
 
-        // Manual submit: warn about unanswered questions, prevent double submit.
+        // Manual submit: a PathWise review modal (answered / unanswered
+        // questions) confirms the submission; prevents double submit.
+        let reviewing = false;
+
         form.addEventListener('submit', function (event) {
-            if (submitting) {
-                event.preventDefault();
+            event.preventDefault();
+
+            if (submitting || reviewing) {
                 return;
             }
 
-            const names = new Set(
+            // Question order = page order, so position + 1 is the number shown.
+            const names = Array.from(new Set(
                 Array.from(form.querySelectorAll('input[type=radio]')).map(function (input) {
                     return input.name;
                 })
-            );
+            ));
 
-            let unanswered = 0;
+            const unanswered = [];
 
-            names.forEach(function (name) {
+            names.forEach(function (name, index) {
                 if (!form.querySelector('input[name="' + name + '"]:checked')) {
-                    unanswered++;
+                    unanswered.push(index + 1);
                 }
             });
 
-            if (unanswered > 0 && !confirm('You have ' + unanswered + ' unanswered question(s). Submit anyway?')) {
-                event.preventDefault();
-                return;
+            const answered = names.length - unanswered.length;
+            let message = 'You answered ' + answered + ' of ' + names.length + ' question' + (names.length === 1 ? '' : 's') + '.';
+
+            if (unanswered.length > 0) {
+                message += '\n\nNot answered: question' + (unanswered.length === 1 ? ' ' : 's ') + unanswered.join(', ')
+                    + '.\nUnanswered questions score zero.';
             }
 
-            lockForm();
+            message += '\n\nOnce submitted, your answers cannot be changed.';
+
+            reviewing = true;
+            window.pwDialog.confirm(message, {
+                title: unanswered.length > 0 ? 'Submit with unanswered questions?' : 'Submit your quiz?',
+                confirmText: 'Submit quiz',
+                cancelText: 'Keep answering',
+                tone: unanswered.length > 0 ? 'danger' : 'primary',
+            }).then(function (confirmed) {
+                reviewing = false;
+
+                if (!confirmed || submitting) {
+                    return;
+                }
+
+                lockForm();
+                HTMLFormElement.prototype.submit.call(form);
+            });
         });
 
         // Countdown and automatic submission.

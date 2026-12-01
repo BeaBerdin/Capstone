@@ -130,7 +130,7 @@
                 <form
                     method="POST"
                     action="{{ route('student.reviews.destroy', $myReview) }}"
-                    onsubmit="return confirm('Delete your review of this course?')"
+                    data-confirm="Delete your review of this course?" data-confirm-tone="danger"
                     class="-mt-3"
                 >
                     @csrf

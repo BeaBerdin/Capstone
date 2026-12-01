@@ -381,11 +381,17 @@
                                     method="POST"
                                     class="flex-1"
                                     onsubmit="
-                                        const feedback = prompt('Feedback for the teacher (what needs to be revised?):');
-                                        if (feedback === null) { return false; }
-                                        if (feedback.trim().length < 5) { alert('Please write at least 5 characters of feedback.'); return false; }
-                                        this.querySelector('input[name=remarks]').value = feedback.trim();
-                                        return true;
+                                        event.preventDefault();
+                                        const form = this;
+                                        window.pwDialog.prompt('What needs to be revised? The teacher will see this feedback.', {
+                                            title: 'Return for revision', confirmText: 'Return for Revision', tone: 'danger',
+                                            multiline: true, minLength: 5, maxLength: 2000,
+                                            minLengthMessage: 'Please write at least 5 characters of feedback.',
+                                        }).then((feedback) => {
+                                            if (feedback === null) { return; }
+                                            form.querySelector('input[name=remarks]').value = feedback;
+                                            form.submit();
+                                        });
                                     "
                                 >
 
@@ -429,7 +435,7 @@
 
                                 <button
                                     type="submit"
-                                    onclick="return confirm('Delete this course?')"
+                                    data-confirm="Delete this course?" data-confirm-tone="danger"
                                     class="w-full rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50"
                                 >
                                     Delete

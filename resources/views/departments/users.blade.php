@@ -113,7 +113,7 @@
                                     </td>
                                     <td class="px-5 py-4 text-right">
                                         <form method="POST" action="{{ route('departments.users.remove', [$department, $user]) }}"
-                                              data-confirm="{{ $confirm }}" data-remove-user-form>
+                                              data-confirm="{{ $confirm }}" data-confirm-tone="danger" data-remove-user-form>
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit"
@@ -132,18 +132,5 @@
         </section>
     </div>
 </div>
-
-<script>
-    // Runs on every visit (also after wire:navigate); each form is bound once.
-    (function () {
-        document.querySelectorAll('form[data-remove-user-form]').forEach(function (form) {
-            if (form.dataset.confirmBound) { return; }
-            form.dataset.confirmBound = 'true';
-            form.addEventListener('submit', function (event) {
-                if (!window.confirm(form.dataset.confirm)) { event.preventDefault(); }
-            });
-        });
-    })();
-</script>
 
 </x-layouts::app>

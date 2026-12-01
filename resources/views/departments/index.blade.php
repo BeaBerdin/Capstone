@@ -270,7 +270,7 @@
 
                                     <form action="{{ route('departments.destroy', $department) }}"
                                           method="POST"
-                                          onsubmit="return confirm('Are you sure you want to delete this department?');">
+                                          data-confirm="Are you sure you want to delete this department?" data-confirm-tone="danger">
 
                                         @csrf
                                         @method('DELETE')

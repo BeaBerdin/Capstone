@@ -138,7 +138,7 @@
                                                     type="submit"
                                                     name="decision"
                                                     value="approved"
-                                                    onclick="return confirm('Approve this request and remove the student from this course?')"
+                                                    data-confirm="Approve this request and remove the student from this course?"
                                                     class="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
                                                 >
                                                     Approve
@@ -148,7 +148,7 @@
                                                     type="submit"
                                                     name="decision"
                                                     value="rejected"
-                                                    onclick="return confirm('Reject this student removal request?')"
+                                                    data-confirm="Reject this student removal request?" data-confirm-tone="danger"
                                                     class="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700"
                                                 >
                                                     Reject

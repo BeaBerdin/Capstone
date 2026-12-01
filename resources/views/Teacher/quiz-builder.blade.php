@@ -1308,14 +1308,36 @@
                         ? 'You have unsaved edits that will be lost. ' + prompt
                         : prompt;
 
-                    if (submitting || ((deleting || dirty) && !window.confirm(message))) {
+                    const proceed = () => {
+                        submitting = true;
+                        operation.querySelector('button[type="submit"]').disabled = true;
+                        status.textContent = deleting ? 'Deleting question...' : 'Generating with Gemini...';
+                    };
+
+                    if (submitting) {
                         event.preventDefault();
                         return;
                     }
 
-                    submitting = true;
-                    operation.querySelector('button[type="submit"]').disabled = true;
-                    status.textContent = deleting ? 'Deleting question...' : 'Generating with Gemini...';
+                    if (!deleting && !dirty) {
+                        proceed();
+                        return;
+                    }
+
+                    // PathWise confirmation modal instead of the browser box.
+                    event.preventDefault();
+                    window.pwDialog.confirm(message, {
+                        title: deleting ? 'Delete question' : 'Generate questions',
+                        confirmText: deleting ? 'Delete' : 'Generate',
+                        tone: deleting || dirty ? 'danger' : 'primary',
+                    }).then((confirmed) => {
+                        if (!confirmed || submitting) {
+                            return;
+                        }
+
+                        proceed();
+                        HTMLFormElement.prototype.submit.call(operation);
+                    });
                 });
             }
         })();

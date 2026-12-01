@@ -142,7 +142,7 @@
                                             <form
                                                 action="{{ route('certificates.destroy', $certificate) }}"
                                                 method="POST"
-                                                onsubmit="return confirm('Delete certificate?')"
+                                                data-confirm="Delete certificate?" data-confirm-tone="danger"
                                             >
                                                 @csrf
                                                 @method('DELETE')
