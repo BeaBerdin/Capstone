@@ -63,6 +63,12 @@ return [
         'ai_generations_per_hour' => (int) env('PATHWISE_AI_GENERATIONS_PER_HOUR', 20),
     ],
 
+    // Pay by scanning the official PATHWISE GCash QR code, then uploading
+    // the GCash receipt for Super Admin verification.
+    'gcash_qr' => [
+        'enabled' => (bool) env('GCASH_QR_ENABLED', true),
+    ],
+
     'paymongo' => [
         'secret_key' => env('PAYMONGO_SECRET_KEY'),
         'public_key' => env('PAYMONGO_PUBLIC_KEY'),

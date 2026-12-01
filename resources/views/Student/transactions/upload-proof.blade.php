@@ -1,5 +1,9 @@
 <x-layouts::app :title="'Transaction Details'">
 @include('partials.soft3d')
+@php
+    $isGcashQr = $transaction->isGcashQr();
+    $gcashQrUrl = asset(\App\Support\PaymentMethods::GCASH_QR_IMAGE);
+@endphp
 
 <x-pw.form-layout
     :crumbs="['Transactions' => route('student.transactions'), 'Transaction Details' => null]"
@@ -51,6 +55,11 @@
                         <span class="inline-flex w-fit items-center gap-1.5 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700">
                             <span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span>
                             Rejected
+                        </span>
+                    @elseif($isGcashQr && ! $transaction->payment_proof)
+                        <span class="inline-flex w-fit items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700">
+                            <span class="h-1.5 w-1.5 rounded-full bg-amber-500"></span>
+                            Awaiting Payment
                         </span>
                     @else
                         <span class="inline-flex w-fit items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700">
@@ -108,6 +117,69 @@
             </x-pw.form-section>
         </section>
 
+        @if($transaction->status === 'pending' && $isGcashQr)
+
+            {{-- ---------- Scan to pay (official PATHWISE GCash QR) ---------- --}}
+            <section class="sad-card overflow-hidden">
+                <x-pw.form-section title="Scan to Pay with GCash" first>
+                    <x-slot:icon>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h3v-3"></path></svg>
+                    </x-slot:icon>
+
+                    {{-- QR on the left, payment details on the right; stacked on phones. --}}
+                    <div class="grid gap-6 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-start">
+                        <div class="mx-auto flex w-60 flex-col items-center gap-3">
+                            <span class="inline-flex items-center rounded-full bg-blue-600 px-3 py-1 text-xs font-bold tracking-wide text-white">GCash</span>
+
+                            {{--
+                                Only the QR square is shown. The original file is not changed:
+                                CSS scales it and shows a 460 x 460 px window of it (x 184-644,
+                                y 282-742), the 428 px code plus a 16 px white quiet zone.
+                                GcashQrPaymentTest checks these numbers against the file.
+                            --}}
+                            <div data-gcash-qr-crop
+                                 class="relative h-60 w-60 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+                                <img src="{{ $gcashQrUrl }}"
+                                     alt="Official PATHWISE GCash QR code"
+                                     width="828" height="1608"
+                                     style="position:absolute; left:-40%; top:-61.3043%; width:180%; max-width:none; height:auto;">
+                            </div>
+
+                            <a href="{{ $gcashQrUrl }}"
+                               download="PATHWISE-GCash-QR.jpg"
+                               data-download-qr
+                               class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-violet-200 bg-white text-sm font-semibold text-violet-600 transition hover:bg-violet-50">
+                                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12m0 0-4-4m4 4 4-4"></path><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path></svg>
+                                Download QR
+                            </a>
+                        </div>
+
+                        <div class="space-y-4">
+                            <dl class="grid gap-3">
+                                <div class="rounded-xl bg-slate-50 px-4 py-3">
+                                    <dt class="text-xs font-bold uppercase tracking-[.08em] text-slate-500">Amount to Pay</dt>
+                                    <dd class="mt-1 text-xl font-bold text-slate-950">₱{{ number_format($transaction->amount, 2) }}</dd>
+                                </div>
+
+                                <div class="rounded-xl bg-slate-50 px-4 py-3">
+                                    <dt class="text-xs font-bold uppercase tracking-[.08em] text-slate-500">GCash Message</dt>
+                                    <dd class="mt-1 break-all text-sm font-bold text-slate-800">{{ $transaction->transaction_no }}</dd>
+                                </div>
+                            </dl>
+
+                            <ol class="list-decimal space-y-1.5 pl-5 text-sm text-slate-600">
+                                <li>Open GCash and scan the QR code. If you are on your phone, tap <span class="font-semibold text-slate-800">Download QR</span>, then choose <span class="font-semibold text-slate-800">Upload QR</span> in GCash and select the saved image.</li>
+                                <li>Pay exactly <span class="font-semibold text-slate-800">₱{{ number_format($transaction->amount, 2) }}</span>.</li>
+                                <li>Type your transaction number <span class="font-semibold text-slate-800">{{ $transaction->transaction_no }}</span> in the GCash message.</li>
+                                <li>Save the GCash receipt, then upload it below with its reference number.</li>
+                            </ol>
+                        </div>
+                    </div>
+                </x-pw.form-section>
+            </section>
+
+        @endif
+
         @if($transaction->status === 'pending')
 
             {{-- ---------- Upload proof ---------- --}}
@@ -124,6 +196,24 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 0-4 4m4-4 4 4"></path><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path></svg>
                     </x-slot:icon>
 
+                    @if($isGcashQr)
+                        <p class="-mt-2 text-sm text-slate-500">
+                            Upload your GCash receipt for Super Admin verification. Each GCash reference number can be used only once.
+                        </p>
+
+                        <div class="grid gap-5 sm:grid-cols-2">
+                            <x-pw.field label="Payment Method" for="payment_method_display">
+                                <input id="payment_method_display" type="text" value="GCash QR" readonly disabled class="sad-field">
+                            </x-pw.field>
+
+                            <x-pw.field label="GCash Reference Number" for="payment_reference" required error="payment_reference">
+                                <input id="payment_reference" type="text" name="payment_reference" required
+                                       inputmode="numeric" maxlength="50" autocomplete="off"
+                                       value="{{ old('payment_reference', $transaction->payment_reference) }}"
+                                       class="sad-field">
+                            </x-pw.field>
+                        </div>
+                    @else
                     <p class="-mt-2 text-sm text-slate-500">
                         Submit your {{ implode(', ', array_values(\App\Support\PaymentMethods::labels())) }} or bank transfer receipt for admin verification.
                     </p>
@@ -145,6 +235,7 @@
                                    class="sad-field">
                         </x-pw.field>
                     </div>
+                    @endif
 
                     <x-pw.field label="Upload Receipt" for="payment_proof" :required="! $transaction->payment_proof" error="payment_proof">
                         <label class="mt-2 flex h-36 w-full cursor-pointer items-center justify-center rounded-2xl border-2 border-dashed border-violet-200 bg-violet-50/40 px-4 transition hover:border-violet-400 hover:bg-violet-50">
@@ -174,7 +265,7 @@
                     </x-pw.field>
                 </x-pw.form-section>
 
-                <x-pw.form-footer submit="Submit Payment Proof" :cancel-url="route('student.transactions')" />
+                <x-pw.form-footer :submit="$isGcashQr ? 'Submit GCash Receipt' : 'Submit Payment Proof'" :cancel-url="route('student.transactions')" />
             </form>
 
         @else
@@ -210,7 +301,12 @@
     <x-slot:aside>
         <x-pw.form-aside
             title="Payment Guidelines"
-            :tips="[
+            :tips="$isGcashQr ? [
+                'Scan only the official PATHWISE GCash QR code shown on this page.',
+                'Pay the exact amount and type your transaction number in the GCash message.',
+                'Upload a clear screenshot of the GCash receipt and enter its reference number.',
+                'A Super Admin verifies the payment; you can open the course once it is approved.',
+            ] : [
                 'Upload a clear photo or screenshot of the receipt.',
                 'Enter the reference number exactly as it appears on the receipt.',
                 'An admin checks the receipt; you can open the course once it is approved.',

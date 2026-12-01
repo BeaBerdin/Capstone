@@ -135,6 +135,12 @@ class NotificationController extends Controller
                 }
                 break;
 
+            case 'payment_proof_submitted':
+                if ($user->hasRole('super_admin')) {
+                    return redirect()->route('super_admin.transactions.index');
+                }
+                break;
+
             case 'enrollment_activated':
                 if ($user->hasRole('student')) {
                     return redirect()

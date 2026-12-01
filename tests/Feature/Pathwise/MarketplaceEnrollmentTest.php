@@ -140,7 +140,7 @@ test('an active enrollment opened by URL shows Continue Learning', function () {
         ->get(route('student.course.show', $courses['active']))
         ->assertOk()
         ->assertSee('Continue Learning')
-        ->assertDontSee('Purchase Course')
+        ->assertDontSee('data-purchase-button', false)
         ->assertDontSee('Review Course');
 });
 
@@ -166,7 +166,7 @@ test('a completed enrollment shows Completed, View Certificate and Review Course
         ->assertSee(route('student.certificate.view', $certificate), false)
         ->assertSee('Review Course')
         ->assertDontSee('Continue Learning')
-        ->assertDontSee('Purchase Course');
+        ->assertDontSee('data-purchase-button', false);
 });
 
 test('a completed enrollment without a certificate shows Review Course only', function () {
@@ -191,7 +191,7 @@ test('a cancelled enrollment opened by URL shows the message and no buy or learn
         ->get(route('student.course.show', $courses['cancelled']))
         ->assertOk()
         ->assertSee('Your enrollment was cancelled. Contact the course administrator.')
-        ->assertDontSee('Purchase Course')
+        ->assertDontSee('data-purchase-button', false)
         ->assertDontSee('Continue Learning')
         ->assertDontSee('Review Course');
 });
@@ -203,6 +203,6 @@ test('a course the student has not joined still shows the buy button', function 
     $this->actingAs($student)
         ->get(route('student.course.show', $courses['pending']))
         ->assertOk()
-        ->assertSee('Purchase Course')
+        ->assertSee('data-purchase-button', false)
         ->assertDontSee('Continue Learning');
 });

@@ -6,6 +6,7 @@ use App\Models\Course;
 use App\Models\CourseInvitation;
 use App\Models\Enrollment;
 use App\Models\Transaction;
+use App\Models\User;
 use App\Notifications\PathwiseNotification;
 use App\Support\PaymentMethods;
 use App\Support\PrivateFiles;
@@ -15,6 +16,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -59,8 +61,19 @@ class TransactionController extends Controller
                 : redirect()->route('student.invitations.index')->with('error', 'Enter your invite code to continue.');
         }
 
+        // Purchase forms send "gcash_qr" or "paymongo"; older forms send
+        // nothing and keep the PayMongo checkout.
+        $request->validate([
+            'payment_option' => ['nullable', 'string', Rule::in([PaymentMethods::OPTION_GCASH_QR, PaymentMethods::OPTION_PAYMONGO])],
+        ]);
+        $useGcashQr = $request->input('payment_option') === PaymentMethods::OPTION_GCASH_QR;
+
+        if ($useGcashQr && ! PaymentMethods::gcashQrAvailable()) {
+            return back()->with('error', 'GCash QR payment is not available right now.');
+        }
+
         $student = $request->user();
-        $checkout = DB::transaction(function () use ($course, $student): RedirectResponse|Enrollment|Transaction {
+        $checkout = DB::transaction(function () use ($course, $student, $useGcashQr): RedirectResponse|Enrollment|Transaction {
             // Reserve the payment under the same lock used by invitation redemption.
             $course = Course::lockForUpdate()->findOrFail($course->id);
             abort_unless($course->status === 'published', 404);
@@ -88,6 +101,13 @@ class TransactionController extends Controller
                     return redirect()->away($existing->checkout_url);
                 }
 
+                // An unfinished GCash QR payment is continued, never duplicated.
+                if ($payments->count() === 1 && $existing->isGcashQr() && $existing->status === 'pending'
+                    && ! $existing->payment_review_required_at) {
+                    return redirect()->route('student.transactions.show', $existing)
+                        ->with('success', 'You already have a GCash QR payment for this course. Continue it below.');
+                }
+
                 return redirect()->route('student.transactions.show', $existing)
                     ->with('error', Transaction::ENROLLMENT_PAYMENT_CONFLICT);
             }
@@ -99,7 +119,17 @@ class TransactionController extends Controller
                 );
             }
 
-            if (! config('services.paymongo.secret_key') || ! config('services.paymongo.public_key')) {
+            if ($useGcashQr) {
+                return $this->createTransactionWithUniqueNumber([
+                    'student_id' => $student->id,
+                    'course_id' => $course->id,
+                    'amount' => $course->price,
+                    'payment_method' => PaymentMethods::GCASH_QR,
+                    'status' => 'pending',
+                ]);
+            }
+
+            if (! PaymentMethods::payMongoConfigured()) {
                 return back()->with('error', 'Payment service is not configured.');
             }
 
@@ -134,6 +164,13 @@ class TransactionController extends Controller
         }
 
         $transaction = $checkout;
+
+        if ($transaction->isGcashQr()) {
+            return redirect()->route('student.transactions.show', $transaction)->with(
+                'success',
+                'Scan the GCash QR code, pay the exact amount, then upload your GCash receipt.'
+            );
+        }
 
         /*
         |--------------------------------------------------------------------------
@@ -467,6 +504,18 @@ class TransactionController extends Controller
                 );
         }
 
+        // A receipt can only be added while the payment awaits verification;
+        // it must never reopen an approved or rejected transaction.
+        if ($transaction->status !== 'pending' || $transaction->payment_review_required_at) {
+            return redirect()
+                ->route('student.transactions.show', $transaction)
+                ->with('error', 'This transaction is no longer awaiting a payment receipt.');
+        }
+
+        if ($transaction->isGcashQr()) {
+            return $this->uploadGcashQrProof($request, $transaction);
+        }
+
         $validated = $request->validate([
             // The enabled PayMongo methods' labels, or bank transfer.
             'payment_method' => [
@@ -511,6 +560,8 @@ class TransactionController extends Controller
                 ?? null,
         ]);
 
+        $this->notifySuperAdminsAboutReceipt($transaction->fresh());
+
         return redirect()
             ->route(
                 'student.transactions.show',
@@ -520,6 +571,113 @@ class TransactionController extends Controller
                 'success',
                 'Payment proof submitted successfully and is awaiting verification.'
             );
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | GCASH QR RECEIPT
+    |--------------------------------------------------------------------------
+    |
+    | The student scanned the official PATHWISE GCash QR code and uploads the
+    | GCash receipt with its reference number. Nothing is approved here: a
+    | Super Admin compares the receipt, the amount and the reference number
+    | with the GCash account before approving.
+    |
+    */
+
+    private function uploadGcashQrProof(Request $request, Transaction $transaction): RedirectResponse
+    {
+        $validated = $request->validate([
+            'payment_reference' => ['required', 'string', 'max:50', 'regex:/^[0-9][0-9\s-]*$/'],
+            // A first submission needs a receipt; later ones may only fix the reference.
+            'payment_proof' => [Rule::requiredIf(blank($transaction->payment_proof)), 'nullable', 'image', 'mimes:jpg,jpeg,png', 'max:5120'],
+            'remarks' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'payment_reference.required' => 'Enter the reference number shown on your GCash receipt.',
+            'payment_reference.regex' => 'The GCash reference number may contain digits only.',
+            'payment_proof.required' => 'Upload a screenshot or photo of your GCash receipt.',
+        ]);
+
+        $reference = PaymentMethods::normalizeReference($validated['payment_reference']);
+        $duplicateMessage = 'This GCash reference number was already submitted for another transaction. Each GCash payment can be used only once.';
+
+        if (Transaction::gcashReferenceUsedElsewhere($reference, $transaction->id)) {
+            return back()->withInput()->withErrors(['payment_reference' => $duplicateMessage]);
+        }
+
+        $newProof = $request->hasFile('payment_proof')
+            ? $request->file('payment_proof')->store('payment-proofs', PrivateFiles::DISK)
+            : null;
+
+        $result = DB::transaction(function () use ($transaction, $reference, $newProof, $validated) {
+            $current = Transaction::lockForUpdate()->findOrFail($transaction->id);
+
+            if ($current->status !== 'pending' || $current->payment_review_required_at) {
+                return 'closed';
+            }
+
+            if (Transaction::gcashReferenceUsedElsewhere($reference, $current->id)) {
+                return 'duplicate';
+            }
+
+            $oldProof = $current->payment_proof;
+
+            $current->update([
+                'payment_reference' => $reference,
+                'payment_proof' => $newProof ?? $oldProof,
+                'remarks' => $validated['remarks'] ?? null,
+            ]);
+
+            return $newProof && $oldProof && $oldProof !== $newProof ? $oldProof : true;
+        }, 3);
+
+        if ($result === 'closed' || $result === 'duplicate') {
+            PrivateFiles::delete($newProof);
+
+            return $result === 'duplicate'
+                ? back()->withInput()->withErrors(['payment_reference' => $duplicateMessage])
+                : redirect()->route('student.transactions.show', $transaction)
+                    ->with('error', 'This transaction is no longer awaiting a payment receipt.');
+        }
+
+        // The replaced receipt is no longer referenced by any record.
+        if (is_string($result)) {
+            PrivateFiles::delete($result);
+        }
+
+        $this->notifySuperAdminsAboutReceipt($transaction->fresh());
+
+        return redirect()
+            ->route('student.transactions.show', $transaction)
+            ->with('success', 'GCash receipt submitted. A Super Admin will verify your payment and you will be notified once it is approved.');
+    }
+
+    /**
+     * Tell every active Super Admin that a receipt awaits verification. A
+     * failed notification never undoes the upload.
+     */
+    private function notifySuperAdminsAboutReceipt(Transaction $transaction): void
+    {
+        try {
+            $transaction->loadMissing(['student', 'course']);
+
+            $superAdmins = User::whereHas('roles', fn ($roles) => $roles->where('name', 'super_admin'))
+                ->where(fn ($users) => $users->whereNull('is_active')->orWhere('is_active', true))
+                ->get();
+
+            Notification::send($superAdmins, new PathwiseNotification(
+                title: 'Payment receipt submitted',
+                message: ($transaction->student->name ?? 'A student')
+                    .' submitted a '.(PaymentMethods::label($transaction->payment_method) ?? 'payment')
+                    .' receipt for "'.($transaction->course->title ?? 'a course').'" ('
+                    .$transaction->transaction_no.', ₱'.number_format((float) $transaction->amount, 2).').',
+                type: 'payment_proof_submitted',
+                courseId: $transaction->course_id,
+                transactionId: $transaction->id
+            ));
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     /*
@@ -849,10 +1007,22 @@ class TransactionController extends Controller
             );
         }
 
+        if ($transaction->isGcashQr()) {
+            if (blank($transaction->payment_reference)) {
+                return back()->with('error', 'A GCash reference number is required before this payment can be approved.');
+            }
+
+            if (Transaction::gcashReferenceUsedElsewhere((string) $transaction->payment_reference, $transaction->id)) {
+                return back()->with('error', 'This GCash reference number is also on another transaction. Check the GCash account before approving.');
+            }
+        }
+
         $approved = DB::transaction(function () use ($transaction) {
             $course = Course::lockForUpdate()->findOrFail($transaction->course_id);
             $current = Transaction::lockForUpdate()->findOrFail($transaction->id);
             if ($current->status !== 'pending' || $current->payment_review_required_at
+                || ($current->isGcashQr() && (blank($current->payment_reference)
+                    || Transaction::gcashReferenceUsedElsewhere((string) $current->payment_reference, $current->id)))
                 || ! $this->canGrantEnrollmentForPayment($course, $current)
                 || ! $this->activateEnrollment($current->student_id, $current->course_id)) {
                 return false;

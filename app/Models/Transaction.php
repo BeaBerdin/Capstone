@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PaymentMethods;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -59,6 +60,29 @@ class Transaction extends Model
     public function isPayMongo(): bool
     {
         return strcasecmp((string) $this->payment_method, 'PayMongo') === 0;
+    }
+
+    /**
+     * Paid by scanning the official PATHWISE GCash QR code; verified by a
+     * Super Admin from the uploaded GCash receipt.
+     */
+    public function isGcashQr(): bool
+    {
+        return strcasecmp((string) $this->payment_method, PaymentMethods::GCASH_QR) === 0;
+    }
+
+    /**
+     * Another transaction already used this GCash reference number. Any
+     * status counts, so one GCash payment can never pay for two
+     * transactions, even after a rejection.
+     */
+    public static function gcashReferenceUsedElsewhere(string $reference, int $exceptId): bool
+    {
+        return $reference !== '' && static::query()
+            ->whereKeyNot($exceptId)
+            ->where('payment_reference', $reference)
+            ->whereRaw('LOWER(payment_method) <> ?', ['paymongo'])
+            ->exists();
     }
 
     /**

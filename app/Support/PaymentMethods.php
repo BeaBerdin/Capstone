@@ -29,6 +29,52 @@ class PaymentMethods
     public const BANK_TRANSFER = 'Bank Transfer';
 
     /**
+     * Stored payment_method of a payment made by scanning the official
+     * PATHWISE GCash QR code. The student uploads the GCash receipt and a
+     * Super Admin approves it; PayMongo is not involved.
+     */
+    public const GCASH_QR = 'GCash QR';
+
+    /**
+     * The official GCash QR image, relative to public/. It is the owner's
+     * original file, kept unchanged (not cropped, resized or re-encoded).
+     */
+    public const GCASH_QR_IMAGE = 'images/payments/gcash-qr.jpg';
+
+    /** Values of the "payment_option" field on the purchase form. */
+    public const OPTION_GCASH_QR = 'gcash_qr';
+
+    public const OPTION_PAYMONGO = 'paymongo';
+
+    /**
+     * True when both PayMongo API keys are set, so a checkout can be created.
+     */
+    public static function payMongoConfigured(): bool
+    {
+        return trim((string) config('services.paymongo.secret_key')) !== ''
+            && trim((string) config('services.paymongo.public_key')) !== '';
+    }
+
+    /**
+     * True when GCash QR payments are switched on (GCASH_QR_ENABLED) and the
+     * official QR image is in place.
+     */
+    public static function gcashQrAvailable(): bool
+    {
+        return (bool) config('services.gcash_qr.enabled', true)
+            && is_file(public_path(self::GCASH_QR_IMAGE));
+    }
+
+    /**
+     * A GCash reference number as stored: digits only, so "1234 567 890123"
+     * and "1234567890123" are the same reference.
+     */
+    public static function normalizeReference(?string $reference): string
+    {
+        return preg_replace('/\D+/', '', (string) $reference) ?? '';
+    }
+
+    /**
      * Enabled PayMongo method keys, in the configured order. Unknown values
      * are ignored; if nothing valid is configured, the default list is used.
      *
