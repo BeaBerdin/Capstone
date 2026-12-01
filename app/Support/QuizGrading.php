@@ -20,7 +20,9 @@ use Illuminate\Support\Collection;
  *           quiz's passing score.
  *
  * Attempts themselves are never changed or removed; every attempt stays in
- * the history and reports.
+ * the history and reports. Attempts a teacher RESET (quiz_results.reset_id,
+ * QuizAttemptResets) are left out here: they no longer count toward the
+ * grade or the attempt limit.
  */
 final class QuizGrading
 {
@@ -34,7 +36,8 @@ final class QuizGrading
      */
     public static function fromAttempts(Quiz $quiz, iterable $attempts, int $extraAttempts = 0): ?QuizGrade
     {
-        $attempts = collect($attempts)->values();
+        // Reset attempts never count.
+        $attempts = collect($attempts)->reject(fn (QuizResult $attempt) => $attempt->isReset())->values();
 
         if ($attempts->isEmpty()) {
             return null;
@@ -78,7 +81,7 @@ final class QuizGrading
     {
         return self::fromAttempts(
             $quiz,
-            QuizResult::where('student_id', $studentId)->where('quiz_id', $quiz->id)->get(),
+            QuizResult::counted()->where('student_id', $studentId)->where('quiz_id', $quiz->id)->get(),
             QuizAttemptGrants::extraFor($quiz, $studentId),
         );
     }
@@ -100,7 +103,8 @@ final class QuizGrading
 
         $extra = QuizAttemptGrants::extraForQuizzes($quizzes->keys(), $studentId);
 
-        return QuizResult::where('student_id', $studentId)
+        return QuizResult::counted()
+            ->where('student_id', $studentId)
             ->whereIn('quiz_id', $quizzes->keys())
             ->get()
             ->groupBy('quiz_id')
@@ -114,9 +118,9 @@ final class QuizGrading
         return self::for($quiz, $studentId)?->passed() ?? false;
     }
 
-    /** Finalized (persisted) attempts; opening a quiz never counts. */
+    /** Finalized (persisted) attempts that count; opening a quiz never counts. */
     public static function attemptsUsed(Quiz $quiz, int $studentId): int
     {
-        return QuizResult::where('student_id', $studentId)->where('quiz_id', $quiz->id)->count();
+        return QuizResult::counted()->where('student_id', $studentId)->where('quiz_id', $quiz->id)->count();
     }
 }

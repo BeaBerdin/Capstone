@@ -40,6 +40,10 @@ use Illuminate\Support\Str;
 | quiz_attempts.open_key (one open attempt per student and quiz), the unique
 | quiz_attempts.quiz_result_id and the unique (attempt_token, student_id,
 | quiz_id) index on quiz_results back this up in the database.
+|
+| Reset attempts (QuizAttemptResets, quiz_results.reset_id) are locked like
+| every result but never count toward the limit, the grade or the attempt
+| number; a reset takes the same locks in the same order.
 */
 final class QuizAttempts
 {
@@ -125,7 +129,7 @@ final class QuizAttempts
                     return ['open', $open];
                 }
 
-                $results = self::lockResults($quiz, $studentId);
+                $results = self::counted(self::lockResults($quiz, $studentId));
                 $settings = self::currentSettings($quiz);
 
                 // Reserve a slot: no new attempt once the limit (plus any
@@ -240,11 +244,14 @@ final class QuizAttempts
                     }
                 }
 
-                $results = self::lockResults($quiz, $studentId);
+                $allResults = self::lockResults($quiz, $studentId);
 
-                if ($attemptToken !== null && $results->contains('attempt_token', $attemptToken)) {
+                // A token counts once, even if that attempt was later reset.
+                if ($attemptToken !== null && $allResults->contains('attempt_token', $attemptToken)) {
                     return ['duplicate', null];
                 }
+
+                $results = self::counted($allResults);
 
                 if ($attempt === null) {
                     $settings = self::currentSettings($quiz);
@@ -358,12 +365,22 @@ final class QuizAttempts
             ->first();
     }
 
+    /**
+     * Locks ALL the student's results on the quiz (reset ones too: the same
+     * rows QuizAttemptResets locks). Count only self::counted($results).
+     */
     private static function lockResults(Quiz $quiz, int $studentId)
     {
         return QuizResult::where('student_id', $studentId)
             ->where('quiz_id', $quiz->id)
             ->lockForUpdate()
-            ->get(['id', 'attempt_token', 'percentage', 'remarks', 'completed_at']);
+            ->get(['id', 'attempt_token', 'percentage', 'remarks', 'completed_at', 'reset_id']);
+    }
+
+    /** Attempts that count toward the limit and the grade (not reset). */
+    private static function counted($results)
+    {
+        return $results->reject(fn (QuizResult $result) => $result->isReset())->values();
     }
 
     /**

@@ -71,13 +71,21 @@
                                             {{-- Published quiz settings change --}}
                                             <p class="text-slate-800" data-test="audit-quiz">{{ $log->quiz?->title ?? 'Quiz #'.$log->quiz_id.' (deleted)' }}</p>
                                             <p class="text-xs text-slate-500">Quiz #{{ $log->quiz_id }}@if ($log->quiz?->course) · {{ $log->quiz->course->title }}@endif</p>
+                                            @if ($log->action === \App\Models\AuditLog::QUIZ_ATTEMPTS_RESET)
+                                                <p class="mt-1 text-xs text-slate-600" data-test="audit-reset-target">
+                                                    {{ $log->target_user_id ? 'Student: '.($log->target?->name ?? 'User #'.$log->target_user_id) : 'All students who had not passed' }}
+                                                </p>
+                                            @endif
                                         @else
                                             <p class="text-slate-800">{{ $log->target?->name ?? '—' }}</p>
                                             <p class="text-xs text-slate-500">{{ $log->target?->email }}</p>
                                         @endif
                                     </td>
                                     <td class="px-3 py-3 text-xs text-slate-600">
-                                        @if (filled($log->old_value) || filled($log->new_value))
+                                        @if ($log->action === \App\Models\AuditLog::QUIZ_ATTEMPTS_RESET)
+                                            <span class="font-semibold text-slate-800" data-test="audit-reset-counts">{{ $log->old_value }} {{ \Illuminate\Support\Str::plural('attempt', (int) $log->old_value) }} reset</span>
+                                            <span class="text-slate-500">· {{ $log->new_value }} {{ \Illuminate\Support\Str::plural('student', (int) $log->new_value) }}</span>
+                                        @elseif (filled($log->old_value) || filled($log->new_value))
                                             {{ $log->valueLabel($log->old_value) ?? '—' }} <span class="text-slate-400">→</span> <span class="font-semibold text-slate-800">{{ $log->valueLabel($log->new_value) ?? '—' }}</span>
                                         @endif
                                     </td>

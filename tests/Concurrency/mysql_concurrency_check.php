@@ -24,16 +24,24 @@
 | Workers call App\Support\QuizAttempts directly (the same locks and checks
 | as the HTTP actions) without the after-attempt hooks, so nothing calls an
 | external service.
+|
+| F reset_race: students starting and submitting a timed quiz (limit 2)
+| while teachers reset one student and reset all students at the same
+| time (App\Support\QuizAttemptResets). Any exception (e.g. a deadlock that
+| survived the retries) is written to the errors file and fails verify.
 */
 
 use App\Models\Course;
 use App\Models\CourseCategory;
 use App\Models\Enrollment;
 use App\Models\Quiz;
+use App\Models\AuditLog;
 use App\Models\QuizAttempt;
+use App\Models\QuizAttemptReset;
 use App\Models\QuizQuestion;
 use App\Models\QuizResult;
 use App\Models\User;
+use App\Support\QuizAttemptResets;
 use App\Support\QuizAttempts;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +63,7 @@ if ($connection->getDriverName() !== 'mysql'
 }
 
 $fixturesFile = sys_get_temp_dir().'/pathwise_concurrency_fixtures.json';
+$errorsFile = sys_get_temp_dir().'/pathwise_concurrency_errors.log';
 $mode = $argv[1] ?? '';
 
 /** Fixture quiz names => [time limit, max attempts]. */
@@ -64,6 +73,7 @@ const QUIZZES = [
     'untimed_limit' => [null, 3],   // C: untimed, limit 3, distinct tokens
     'untimed_dup' => [null, null],  // D: untimed, one token sent by every worker
     'timed_limit' => [10, 2],       // E: timed, limit 2, start+submit loops
+    'reset_race' => [10, 2],        // F: start/submit vs reset one vs reset all
 ];
 
 if ($mode === 'setup') {
@@ -79,7 +89,10 @@ if ($mode === 'setup') {
     ])->id;
     Enrollment::create(['student_id' => $student->id, 'course_id' => $courseId, 'status' => 'active', 'enrolled_at' => now(), 'progress_percentage' => 0]);
 
-    $ids = ['student' => $student->id];
+    $student2 = User::factory()->create(['email' => 'student2@concurrency.test']);
+    Enrollment::create(['student_id' => $student2->id, 'course_id' => $courseId, 'status' => 'active', 'enrolled_at' => now(), 'progress_percentage' => 0]);
+
+    $ids = ['student' => $student->id, 'student2' => $student2->id, 'teacher' => $teacher->id];
     foreach (QUIZZES as $name => [$minutes, $limit]) {
         $quiz = Quiz::create([
             'course_id' => $courseId, 'title' => $name, 'passing_score' => 50, 'is_published' => true,
@@ -93,6 +106,15 @@ if ($mode === 'setup') {
     [, $attempt] = QuizAttempts::startOrResume(Quiz::find($ids['finalize_race']), $student->id);
     $ids['finalize_attempt'] = $attempt->id;
     $ids['dup_token'] = str()->random(40);
+
+    // F: both students start with both attempts used (failed).
+    $resetQuiz = Quiz::with('questions')->find($ids['reset_race']);
+    foreach ([$student->id, $student2->id] as $sid) {
+        foreach ([1, 2] as $n) {
+            QuizAttempts::finalize($resetQuiz, $sid, QuizAttempts::zero($resetQuiz), str()->random(40), QuizResult::COMPLETION_SUBMITTED);
+        }
+    }
+    @unlink($errorsFile);
 
     file_put_contents($fixturesFile, json_encode($ids));
     echo "setup ok\n";
@@ -148,6 +170,38 @@ if ($mode === 'worker') {
 
             return implode(',', $log);
         })(),
+        'reset_race' => (function () use ($quiz, $ids, $workerNo, $errorsFile) {
+            try {
+                $q = $quiz('reset_race');
+                $teacher = User::find($ids['teacher']);
+                $sid = ((int) $workerNo) % 2 === 0 ? (int) $ids['student'] : (int) $ids['student2'];
+
+                return match (((int) $workerNo) % 3) {
+                    // A teacher resets one student.
+                    1 => 'reset_student:'.QuizAttemptResets::resetStudent($q, User::find($sid), $teacher, 'race '.$workerNo)[0],
+                    // A teacher resets everyone who has not passed.
+                    2 => 'reset_all:'.implode('/', QuizAttemptResets::resetAll($q, $teacher, 'race '.$workerNo)),
+                    // The student starts and submits (failing) up to 3 times.
+                    default => (function () use ($q, $sid) {
+                        $log = [];
+                        for ($round = 0; $round < 3; $round++) {
+                            [$state, $attempt] = QuizAttempts::startOrResume($q, $sid);
+                            if ($state !== 'open') {
+                                $log[] = $state;
+                                break;
+                            }
+                            $log[] = QuizAttempts::finalize($q, $sid, QuizAttempts::zero($q), $attempt->attempt_token, QuizResult::COMPLETION_SUBMITTED, $attempt->id)[0];
+                        }
+
+                        return implode(',', $log);
+                    })(),
+                };
+            } catch (Throwable $e) {
+                file_put_contents($errorsFile, 'worker '.$workerNo.': '.get_class($e).': '.$e->getMessage()."\n", FILE_APPEND);
+
+                return 'ERROR '.$e->getMessage();
+            }
+        })(),
         default => 'unknown scenario',
     };
 
@@ -170,7 +224,22 @@ if ($mode === 'verify') {
         'E timed_limit: exactly 2 results (limit 2)' => QuizResult::where('quiz_id', $ids['timed_limit'])->count() === 2,
         'E timed_limit: no open attempt left, 2 attempt rows' => QuizAttempt::where('quiz_id', $ids['timed_limit'])->where('status', 'in_progress')->count() === 0
             && QuizAttempt::where('quiz_id', $ids['timed_limit'])->count() === 2,
+        'F reset_race: no worker failed (no deadlock, no error)' => ! file_exists($errorsFile) || trim((string) file_get_contents($errorsFile)) === '',
+        'F reset_race: each student has at most 2 counted attempts' => collect([$ids['student'], $ids['student2']])->every(
+            fn ($sid) => QuizResult::where('quiz_id', $ids['reset_race'])->where('student_id', $sid)->whereNull('reset_id')->count() <= 2),
+        'F reset_race: no results deleted (>= 4 rows), every reset attempt points to a reset' => QuizResult::where('quiz_id', $ids['reset_race'])->count() >= 4
+            && QuizResult::where('quiz_id', $ids['reset_race'])->whereNotNull('reset_id')
+                ->whereNotIn('reset_id', QuizAttemptReset::pluck('id'))->count() === 0,
+        'F reset_race: reset counts match the rows marked' => (int) QuizAttemptReset::where('quiz_id', $ids['reset_race'])->sum('attempts_reset')
+            === QuizResult::where('quiz_id', $ids['reset_race'])->whereNotNull('reset_id')->count(),
+        'F reset_race: one Audit Log entry per reset' => QuizAttemptReset::where('quiz_id', $ids['reset_race'])->count()
+            === AuditLog::where('action', AuditLog::QUIZ_ATTEMPTS_RESET)->where('quiz_id', $ids['reset_race'])->count(),
+        'F reset_race: no open attempt left' => QuizAttempt::where('quiz_id', $ids['reset_race'])->where('status', 'in_progress')->count() === 0,
+        'F reset_race: at least one reset happened' => QuizAttemptReset::where('quiz_id', $ids['reset_race'])->exists(),
     ];
+    if (file_exists($errorsFile) && trim((string) file_get_contents($errorsFile)) !== '') {
+        echo file_get_contents($errorsFile);
+    }
 
     $failed = 0;
     foreach ($checks as $label => $ok) {
@@ -179,6 +248,7 @@ if ($mode === 'verify') {
     }
 
     @unlink($fixturesFile);
+    @unlink($errorsFile);
     echo $failed === 0 ? "ALL CHECKS PASSED\n" : "$failed CHECK(S) FAILED\n";
     exit($failed === 0 ? 0 : 1);
 }

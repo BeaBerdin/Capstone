@@ -206,3 +206,32 @@ def test_admin_quiz_form_published_checkbox_saves(driver, wait):
         wait.until(lambda d: "Quiz updated successfully." in d.find_element(By.TAG_NAME, "body").text
                    or "must be true or false" in d.find_element(By.TAG_NAME, "body").text)
         assert "must be true or false" not in driver.find_element(By.TAG_NAME, "body").text, f"edit {title}"
+
+
+def test_teacher_resets_attempts_for_all_students_with_pathwise_modal(driver, wait):
+    """Reset attempts (Quiz Results page): the bar appears for the selected
+    quiz, the PathWise modal shows the count, and the reset rows stay in
+    the table marked "Reset"."""
+    from selenium.webdriver.support.ui import Select
+
+    quiz = fixture("quizzes", "grant")
+    login(driver, wait, "teacher2")
+    driver.get(url("/teacher/quiz-results"))
+    bar = driver.find_element(By.CSS_SELECTOR, f'[data-reset-all-for="{quiz}"]')
+    assert not bar.is_displayed()
+    assert driver.find_elements(By.CSS_SELECTOR, '[data-test="reset-student-attempts"]')
+
+    Select(driver.find_element(By.ID, "quizFilter")).select_by_value(str(quiz))
+    wait.until(EC.visibility_of(bar))
+    assert "1 student who has not passed can be reset" in bar.text
+    bar.find_element(By.CSS_SELECTOR, '[data-test="reset-all-attempts"]').click()
+    dialog = pw_dialog(wait)
+    assert no_native_dialog(driver)
+    assert "This will reset attempts for 1 student" in dialog.text
+    dialog.find_element(By.CSS_SELECTOR, "textarea, input[type=text]").send_keys("Selenium reset check")
+    dialog.find_element(By.CSS_SELECTOR, "[data-pw-dialog-confirm]").click()
+
+    wait.until(lambda d: "Reset attempts for 1 student" in d.find_element(By.TAG_NAME, "body").text)
+    marks = driver.find_elements(By.CSS_SELECTOR, '[data-test="attempt-reset"]')
+    assert marks and all("Reset" in mark.text for mark in marks)
+    assert "Selenium reset check" in driver.find_element(By.TAG_NAME, "body").text

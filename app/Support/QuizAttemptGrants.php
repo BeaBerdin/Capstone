@@ -23,6 +23,9 @@ use Illuminate\Support\Facades\DB;
  *   Those read the grants after taking that lock, so a grant and an
  *   attempt can never race.
  * - Each grant writes an Audit Log entry in the same transaction.
+ * - A reset (QuizAttemptResets) clears the student's grants on that quiz
+ *   (reset_id set): the student starts again from the quiz's own limit,
+ *   and grants given after the reset count again.
  */
 final class QuizAttemptGrants
 {
@@ -41,6 +44,7 @@ final class QuizAttemptGrants
     {
         return QuizAttemptGrant::where('quiz_id', $quiz instanceof Quiz ? $quiz->id : $quiz)
             ->where('student_id', $studentId)
+            ->whereNull('reset_id')
             ->count();
     }
 
@@ -59,6 +63,7 @@ final class QuizAttemptGrants
         }
 
         return QuizAttemptGrant::where('student_id', $studentId)
+            ->whereNull('reset_id')
             ->whereIn('quiz_id', $ids)
             ->selectRaw('quiz_id, COUNT(*) as total')
             ->groupBy('quiz_id')
@@ -126,7 +131,8 @@ final class QuizAttemptGrants
             $results = QuizResult::where('student_id', $student->id)
                 ->where('quiz_id', $quiz->id)
                 ->lockForUpdate()
-                ->get();
+                ->get()
+                ->reject(fn (QuizResult $result) => $result->isReset());
 
             $extra = self::extraFor($settings, $student->id);
             $grade = QuizGrading::fromAttempts($settings, $results, $extra);

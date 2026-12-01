@@ -74,6 +74,12 @@
                 </div>
             @endif
 
+            @if(session('error'))
+                <div class="mt-6 flex items-center gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm font-medium text-rose-700" role="alert">
+                    {{ session('error') }}
+                </div>
+            @endif
+
             {{-- Stats --}}
             <section class="mt-7 grid grid-cols-2 gap-4 xl:grid-cols-4">
                 @php
@@ -142,11 +148,53 @@
                         </select>
                         <button type="button" id="clearFilters" class="inline-flex h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-600 transition hover:bg-slate-50">Reset</button>
                     </div>
+
+                    {{-- Reset attempts for ALL students of the selected quiz (only who has not passed). --}}
+                    @foreach($teacherQuizzes as $q)
+                        @php
+                            $resetCount = (int) ($resetAllCounts[$q->id] ?? 0);
+                        @endphp
+                        <div class="reset-all-bar mt-4 hidden flex-col gap-3 rounded-2xl border border-violet-100 bg-violet-50/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                             data-reset-all-for="{{ $q->id }}" data-test="reset-all-bar">
+                            <p class="text-xs text-slate-600">
+                                <span class="font-semibold text-slate-800">{{ $q->title }}:</span>
+                                @if($resetCount > 0)
+                                    {{ $resetCount }} {{ \Illuminate\Support\Str::plural('student', $resetCount) }} who {{ $resetCount === 1 ? 'has' : 'have' }} not passed can be reset.
+                                @else
+                                    every student with attempts has passed; nothing to reset.
+                                @endif
+                            </p>
+                            @if($resetCount > 0)
+                                <form method="POST" action="{{ route('quiz-attempt-resets.all', $q) }}"
+                                      onsubmit="
+                                          event.preventDefault();
+                                          const form = this;
+                                          window.pwDialog.prompt({{ \Illuminate\Support\Js::from('This will reset attempts for '.$resetCount.' '.\Illuminate\Support\Str::plural('student', $resetCount).' on “'.$q->title.'”. Students who passed are not changed. Their attempts stay in the history but no longer count, and they start again with the full attempt limit. Reason (optional):') }}, {
+                                              title: 'Reset attempts for all students', confirmText: 'Reset attempts', tone: 'danger',
+                                              multiline: true, optional: true, maxLength: 500,
+                                              placeholder: 'e.g. The quiz had a wrong answer key',
+                                          }).then((reason) => {
+                                              if (reason === null) { return; }
+                                              form.querySelector('input[name=reason]').value = reason;
+                                              HTMLFormElement.prototype.submit.call(form);
+                                          });
+                                      ">
+                                    @csrf
+                                    <input type="hidden" name="reason" value="">
+                                    <button type="submit" class="sad-btn-primary inline-flex h-10 items-center justify-center rounded-xl bg-violet-600 px-4 text-xs font-semibold text-white transition hover:bg-violet-700" data-test="reset-all-attempts">
+                                        Reset attempts for all students
+                                    </button>
+                                </form>
+                            @else
+                                <span aria-disabled="true" class="inline-flex h-10 cursor-not-allowed items-center justify-center rounded-xl bg-slate-100 px-4 text-xs font-semibold text-slate-500">Reset attempts for all students</span>
+                            @endif
+                        </div>
+                    @endforeach
                 </div>
 
                 @if($results->isNotEmpty())
                     <div class="overflow-x-auto">
-                        <table class="w-full min-w-[1050px] text-left">
+                        <table class="w-full min-w-[1180px] text-left">
                             <thead class="border-b border-slate-100 bg-slate-50/80">
                                 <tr class="text-xs font-bold uppercase tracking-[.08em] text-slate-500">
                                     <th class="px-6 py-4">Student</th>
@@ -156,6 +204,7 @@
                                     <th class="px-6 py-4">Performance</th>
                                     <th class="px-6 py-4">Result</th>
                                     <th class="px-6 py-4">Submitted</th>
+                                    <th class="px-6 py-4"><span class="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
                             <tbody id="resultsTableBody" class="divide-y divide-slate-100">
@@ -171,13 +220,15 @@
                                         $initials     = $parts->map(fn ($p) => strtoupper(substr($p, 0, 1)))->implode('') ?: 'S';
                                         $searchText   = strtolower($studentName.' '.$studentEmail.' '.($course?->title ?? '').' '.($quiz?->title ?? ''));
                                         $completedAt  = $result->completed_at ? \Carbon\Carbon::parse($result->completed_at) : null;
+                                        $reset        = $result->attemptReset;
                                     @endphp
 
                                     <tr class="result-row transition hover:bg-slate-50/70"
                                         data-search="{{ $searchText }}"
                                         data-course="{{ $course?->id }}"
                                         data-quiz="{{ $quiz?->id }}"
-                                        data-status="{{ strtolower($result->remarks ?? '') }}">
+                                        data-status="{{ strtolower($result->remarks ?? '') }}"
+                                        data-reset="{{ $result->isReset() ? '1' : '0' }}">
 
                                         {{-- Student --}}
                                         <td class="px-6 py-5">
@@ -223,6 +274,18 @@
                                             @else
                                                 <span class="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1.5 text-xs font-bold text-red-600"><span class="h-1.5 w-1.5 rounded-full bg-red-500"></span>Failed</span>
                                             @endif
+                                            @if($result->isReset())
+                                                {{-- Kept in the history; no longer counts toward the limit or the grade. --}}
+                                                <div class="mt-2" data-test="attempt-reset">
+                                                    <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600">Reset</span>
+                                                    <p class="mt-1 max-w-[200px] text-[11px] leading-4 text-slate-500">
+                                                        by {{ $reset?->resetBy?->name ?? 'a teacher' }}@if($reset?->created_at), {{ $reset->created_at->timezone('Asia/Manila')->format('M d, Y g:i A') }}@endif
+                                                        @if(filled($reset?->reason))
+                                                            <span class="block truncate" title="{{ $reset->reason }}">“{{ $reset->reason }}”</span>
+                                                        @endif
+                                                    </p>
+                                                </div>
+                                            @endif
                                         </td>
 
                                         {{-- Date --}}
@@ -232,6 +295,32 @@
                                                 <p class="mt-1 text-xs text-slate-500">{{ $completedAt->format('g:i A') }}</p>
                                             @else
                                                 <span class="text-xs text-slate-500">—</span>
+                                            @endif
+                                        </td>
+
+                                        {{-- Reset this student's attempts on this quiz (on their latest counted attempt). --}}
+                                        <td class="px-6 py-5 text-right">
+                                            @if($quiz && $result->student && isset($resetButtonRows[$result->id]))
+                                                <form method="POST" action="{{ route('quiz-attempt-resets.student', [$quiz, $result->student]) }}"
+                                                      onsubmit="
+                                                          event.preventDefault();
+                                                          const form = this;
+                                                          window.pwDialog.prompt({{ \Illuminate\Support\Js::from('Reset '.$studentName.'’s attempts on “'.$quiz->title.'”? Their attempts stay in the history but no longer count, and they start again with the full attempt limit. Reason (optional):') }}, {
+                                                              title: 'Reset attempts', confirmText: 'Reset attempts', tone: 'danger',
+                                                              multiline: true, optional: true, maxLength: 500,
+                                                              placeholder: 'e.g. Technical problem during the quiz',
+                                                          }).then((reason) => {
+                                                              if (reason === null) { return; }
+                                                              form.querySelector('input[name=reason]').value = reason;
+                                                              HTMLFormElement.prototype.submit.call(form);
+                                                          });
+                                                      ">
+                                                    @csrf
+                                                    <input type="hidden" name="reason" value="">
+                                                    <button type="submit" class="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition hover:border-violet-200 hover:text-violet-700" data-test="reset-student-attempts">
+                                                        Reset attempts
+                                                    </button>
+                                                </form>
                                             @endif
                                         </td>
                                     </tr>
@@ -293,6 +382,12 @@
 
                 row.classList.toggle('hidden', !show);
                 if (show) visible++;
+            });
+
+            document.querySelectorAll('.reset-all-bar').forEach(function (bar) {
+                const selected = quiz !== '' && bar.dataset.resetAllFor === quiz;
+                bar.classList.toggle('hidden', !selected);
+                bar.classList.toggle('flex', selected);
             });
 
             if (counter) counter.textContent = visible + (visible === 1 ? ' result' : ' results');

@@ -62,6 +62,11 @@ class AuditLog extends Model
     // One student's attempt limit raised by one (Grant extra attempt).
     public const QUIZ_EXTRA_ATTEMPT_GRANTED = 'quiz.extra_attempt_granted';
 
+    // Quiz attempts reset for one student (target_user_id) or all students who
+    // had not passed (target_user_id NULL). old_value: attempts reset;
+    // new_value: students reset.
+    public const QUIZ_ATTEMPTS_RESET = 'quiz.attempts_reset';
+
     /** Labels for the Audit Log page and its filter. */
     public const ACTIONS = [
         self::ROLE_CHANGED => 'Role changed',
@@ -80,6 +85,7 @@ class AuditLog extends Model
         self::QUIZ_TIME_LIMIT_CHANGED => 'Quiz time limit changed',
         self::QUIZ_TIMEOUT_BEHAVIOR_CHANGED => 'Quiz timeout behavior changed',
         self::QUIZ_EXTRA_ATTEMPT_GRANTED => 'Extra quiz attempt granted',
+        self::QUIZ_ATTEMPTS_RESET => 'Quiz attempts reset',
     ];
 
     protected $fillable = [
@@ -159,6 +165,20 @@ class AuditLog extends Model
             'old_value' => (string) $old,
             'new_value' => (string) $new,
             'reason' => filled($reason) ? mb_substr(trim($reason), 0, 2000) : null,
+            'ip_address' => request()?->ip(),
+        ]);
+    }
+
+    public static function recordQuizAttemptsReset(QuizAttemptReset $reset, User $actor): self
+    {
+        return self::create([
+            'actor_id' => $actor->id,
+            'target_user_id' => $reset->student_id,
+            'quiz_id' => $reset->quiz_id,
+            'action' => self::QUIZ_ATTEMPTS_RESET,
+            'old_value' => (string) $reset->attempts_reset,
+            'new_value' => (string) $reset->students_reset,
+            'reason' => $reset->reason,
             'ip_address' => request()?->ip(),
         ]);
     }

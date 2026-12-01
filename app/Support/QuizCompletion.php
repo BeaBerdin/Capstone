@@ -119,7 +119,9 @@ final class QuizCompletion
             if ($courseCompleted) {
                 $enrollmentData['status'] = 'completed';
                 $enrollmentData['completed_at'] = $enrollment->completed_at ?? now();
-            } else {
+            } elseif ($enrollment->status !== 'completed') {
+                // A completed course stays completed (e.g. after a teacher
+                // reset the student's quiz attempts and they retake it).
                 $enrollmentData['status'] = 'active';
             }
 

@@ -42,7 +42,7 @@ fi
 "$PHP" artisan migrate --force --no-interaction > /dev/null
 "$PHP" "$SCRIPT" setup
 
-for scenario in start_race finalize_race untimed_limit untimed_dup timed_limit; do
+for scenario in start_race finalize_race untimed_limit untimed_dup timed_limit reset_race; do
     START_AT="$("$PHP" -r 'printf("%.6F", microtime(true) + 4);')"
     pids=()
     for n in $(seq 1 "$WORKERS"); do

@@ -28,6 +28,7 @@ use App\Http\Controllers\PrivateFileController;
 use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\StudentRemovalRequestController;
 use App\Http\Controllers\QuizAttemptGrantController;
+use App\Http\Controllers\QuizAttemptResetController;
 
 Route::view('/', 'welcome')->name('home');
 
@@ -381,6 +382,15 @@ Route::middleware(['auth', 'student.application', 'verified'])->group(function (
     Route::post('/courses/{course}/students/{student}/quizzes/{quiz}/extra-attempt', [QuizAttemptGrantController::class, 'store'])
         ->middleware('role:teacher,admin,super_admin')
         ->name('quiz-attempt-grants.store');
+
+    // Reset quiz attempts (Quiz Results page): one student, or every student
+    // who has not passed. Same people as above (checked in the controller).
+    Route::post('/quizzes/{quiz}/students/{student}/attempt-resets', [QuizAttemptResetController::class, 'student'])
+        ->middleware('role:teacher,admin,super_admin')
+        ->name('quiz-attempt-resets.student');
+    Route::post('/quizzes/{quiz}/attempt-resets', [QuizAttemptResetController::class, 'all'])
+        ->middleware('role:teacher,admin,super_admin')
+        ->name('quiz-attempt-resets.all');
 
     Route::middleware('role:teacher')->group(function () {
 

@@ -206,6 +206,10 @@
                                         @else
                                             <x-pw.badge :tone="$passed ? 'success' : 'danger'">{{ $passed ? 'Passed' : 'Failed' }}</x-pw.badge>
                                         @endif
+                                        @if ($result->isReset())
+                                            {{-- Reset by a teacher: kept here, no longer counts. --}}
+                                            <x-pw.badge data-test="attempt-reset">Reset</x-pw.badge>
+                                        @endif
                                     </td>
                                     <td class="px-5 py-3 text-slate-600">{{ $date($result->completed_at) ?? '—' }}</td>
                                 </tr>
