@@ -59,6 +59,8 @@ function quizBuilderSettings($test, Lesson $lesson, array $overrides = []): arra
         'revision' => $revision,
         'title' => 'Web Basics Quiz',
         'passing_score' => 70,
+        // Required since the Quiz Builder settings correction.
+        'grading_method' => 'highest',
     ], $overrides);
 }
 
@@ -234,6 +236,7 @@ test('Save Changes persists settings, existing edits and a new question in the s
         'description' => 'Updated quiz description.',
         'passing_score' => 85,
         'time_limit_minutes' => 10,
+        'grading_method' => 'average',
         'questions' => [$original->id => validQuestion(['question' => 'Updated question?', 'points' => 5, 'option_d' => ''])],
         'new_question' => validQuestion(['question' => 'Second question?']),
         'is_published' => 1,

@@ -81,3 +81,11 @@
         </span>
     </label>
 </x-pw.form-section>
+
+<x-pw.form-section title="Quiz Settings">
+    <x-slot:icon>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"></path></svg>
+    </x-slot:icon>
+
+    @include('quizzes.partials.settings-fields', ['quiz' => $quiz, 'fieldClass' => 'sad-field'])
+</x-pw.form-section>

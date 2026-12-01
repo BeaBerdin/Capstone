@@ -60,16 +60,9 @@
 
         if ($linkedQuiz) {
 
-            $quizResult = \App\Models\QuizResult::where(
-                    'student_id',
-                    $studentId
-                )
-                ->where(
-                    'quiz_id',
-                    $linkedQuiz->id
-                )
-                ->latest('completed_at')
-                ->first();
+            // Effective grade (App\Support\QuizGrading): the quiz's grading
+            // method, or the latest attempt for legacy quizzes.
+            $quizResult = \App\Support\QuizGrading::for($linkedQuiz, (int) $studentId);
 
             $quizPassed =
                 $quizResult &&
@@ -1506,7 +1499,7 @@
                                                                    : 'text-red-600'
                                                                }}"
                                                     >
-                                                        Latest Result
+                                                        {{ $quizResult->resultLabel }}
                                                     </p>
 
 
@@ -1575,7 +1568,9 @@
                                                hover:bg-violet-700"
                                     >
 
-                                        @if($quizResult)
+                                        @if($quizResult && ! $quizResult->hasAttemptsLeft())
+                                            No Attempts Left
+                                        @elseif($quizResult)
                                             Retake Quiz
                                         @else
                                             Take Quiz

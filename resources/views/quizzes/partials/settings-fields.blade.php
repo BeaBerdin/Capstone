@@ -1,0 +1,89 @@
+{{--
+    Quiz Settings: questions per page, maximum attempts and grading method.
+    Shared by the teacher Quiz Builder and the Admin/Super Admin quiz form,
+    so both show the same labels, options and explanations
+    (App\Support\QuizSettings validates them the same way).
+
+    - $quiz: the quiz being edited, or null when creating one.
+    - $fieldClass: the builder's own field class (e.g. "sad-field").
+    - $disabled: true when the quiz cannot be modified (read-only view).
+
+    The hidden legacy "latest" grading is never offered. A legacy quiz shows
+    no selected grading method, so a visible choice is required to save;
+    until then it keeps grading by the latest attempt.
+--}}
+@php
+    $quiz = $quiz ?? null;
+    $fieldClass = $fieldClass ?? 'sad-field';
+    $disabled = $disabled ?? false;
+    $legacyGrading = $quiz?->exists && $quiz->usesLegacyGrading();
+
+    $selectedPerPage = (string) old('questions_per_page', $quiz?->questions_per_page);
+    $selectedAttempts = (string) old('max_attempts', $quiz?->max_attempts);
+    $selectedGrading = (string) old('grading_method', $legacyGrading ? '' : ($quiz?->grading_method ?? ''));
+@endphp
+
+<div class="space-y-5" data-test="quiz-settings-fields">
+    <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <div>
+            <label for="questions_per_page" class="block text-sm font-semibold text-slate-800">Questions per page</label>
+            <select id="questions_per_page" name="questions_per_page" class="{{ $fieldClass }} mt-2.5" @disabled($disabled)>
+                <option value="" @selected($selectedPerPage === '')>All</option>
+                @foreach (\App\Support\QuizSettings::QUESTIONS_PER_PAGE as $count)
+                    <option value="{{ $count }}" @selected($selectedPerPage === (string) $count)>{{ $count }}</option>
+                @endforeach
+            </select>
+            @error('questions_per_page')
+                <p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>
+            @else
+                <p class="mt-1.5 text-xs text-slate-500">All shows every question on one page.</p>
+            @enderror
+        </div>
+
+        <div>
+            <label for="max_attempts" class="block text-sm font-semibold text-slate-800">Maximum attempts</label>
+            <select id="max_attempts" name="max_attempts" class="{{ $fieldClass }} mt-2.5" @disabled($disabled)>
+                <option value="" @selected($selectedAttempts === '')>Unlimited</option>
+                @for ($count = 1; $count <= \App\Support\QuizSettings::MAX_ATTEMPTS; $count++)
+                    <option value="{{ $count }}" @selected($selectedAttempts === (string) $count)>{{ $count }}</option>
+                @endfor
+            </select>
+            @error('max_attempts')
+                <p class="mt-1.5 text-xs font-medium text-rose-600">{{ $message }}</p>
+            @else
+                <p class="mt-1.5 text-xs text-slate-500">Only submitted attempts count.</p>
+            @enderror
+        </div>
+    </div>
+
+    <fieldset>
+        <legend class="block text-sm font-semibold text-slate-800">
+            Grading method <span class="text-red-500">*</span>
+        </legend>
+
+        @if ($legacyGrading)
+            <p class="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800" data-test="legacy-grading-note">
+                This quiz currently uses the student's latest attempt, as it did before grading methods were added.
+                Choose Highest, Average or Lowest to save changes; until you save a choice, the latest attempt is still used.
+            </p>
+        @endif
+
+        <div class="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            @foreach (\App\Support\QuizSettings::GRADING_METHODS as $method => $option)
+                <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 transition hover:border-violet-200 has-[:checked]:border-violet-400 has-[:checked]:bg-violet-50">
+                    <input type="radio" name="grading_method" value="{{ $method }}"
+                           class="mt-0.5 border-slate-300 text-violet-600 focus:ring-violet-500"
+                           @checked($selectedGrading === $method) @disabled($disabled)>
+                    <span>
+                        <span class="block text-sm font-semibold text-slate-800">{{ $option['label'] }}</span>
+                        <span class="mt-0.5 block text-xs leading-5 text-slate-500">{{ $option['description'] }}</span>
+                    </span>
+                </label>
+            @endforeach
+        </div>
+
+        @error('grading_method')
+            <p class="mt-1.5 text-xs font-medium text-rose-600" role="alert">{{ $message }}</p>
+        @enderror
+    </fieldset>
+</div>

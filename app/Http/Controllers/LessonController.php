@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Support\LessonNavigation;
 use App\Support\CertificateEligibility;
+use App\Support\QuizGrading;
 use App\Models\Lesson;
 use App\Models\Course;
 use Illuminate\Http\RedirectResponse;
@@ -13,7 +14,6 @@ use App\Models\LessonProgress;
 use App\Models\Certificate;
 use App\Models\AIRecommendation;
 use App\Models\Quiz;
-use App\Models\QuizResult;
 use App\Models\LessonSection;
 use App\Models\Assignment;
 use App\Support\PrivateFiles;
@@ -678,38 +678,8 @@ class LessonController extends Controller
             true;
 
         if ($finalQuiz) {
-            $latestFinalQuizResult =
-                QuizResult::where(
-                    'student_id',
-                    $studentId
-                )
-                    ->where(
-                        'quiz_id',
-                        $finalQuiz->id
-                    )
-                    ->orderByDesc(
-                        'completed_at'
-                    )
-                    ->orderByDesc(
-                        'id'
-                    )
-                    ->first();
-
-            $passedFinalQuiz =
-                $latestFinalQuizResult
-                &&
-                strtolower(
-                    trim(
-                        (string) (
-                            $latestFinalQuizResult
-                                ->remarks
-                            ??
-                            ''
-                        )
-                    )
-                )
-                ===
-                'passed';
+            // The quiz's grading method decides (latest attempt for legacy quizzes).
+            $passedFinalQuiz = QuizGrading::passed($finalQuiz, (int) $studentId);
         }
 
         $allLessonsCompleted =

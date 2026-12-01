@@ -15,6 +15,7 @@ class QuizResult extends Model
         'percentage',
         'remarks',
         'attempt_number',
+        'attempt_token',
         'completed_at',
     ];
 

@@ -66,14 +66,10 @@
     |--------------------------------------------------------------------------
     */
 
-    $quizResults = \App\Models\QuizResult::where('student_id', $studentId)
-        ->whereIn('quiz_id', $courseQuizzes->pluck('id'))
-        ->orderByDesc('completed_at')
-        ->get();
-
-    $latestQuizResults = $quizResults
-        ->groupBy('quiz_id')
-        ->map(fn ($items) => $items->first());
+    // The effective grade per quiz (App\Support\QuizGrading): the quiz's
+    // grading method, or the latest attempt for legacy quizzes. Each grade
+    // has `percentage` and `remarks` like a quiz result.
+    $latestQuizResults = \App\Support\QuizGrading::forQuizzes($courseQuizzes, (int) $studentId);
 
 
     /*
@@ -1022,7 +1018,7 @@
                                                                    : 'text-red-500'
                                                                }}"
                                                     >
-                                                        Latest score:
+                                                        {{ $linkedQuizResult->scoreLabel }}:
                                                         {{
                                                             number_format(
                                                                 (float) $linkedQuizResult->percentage,
@@ -1176,7 +1172,7 @@
 
                                                         {{
                                                             $linkedQuizResult
-                                                            ? 'Retake Quiz'
+                                                            ? ($linkedQuizResult->hasAttemptsLeft() ? 'Retake Quiz' : 'No Attempts Left')
                                                             : 'Take Quiz'
                                                         }}
 
@@ -1650,7 +1646,7 @@
                                                        : 'text-red-600'
                                                    }}"
                                         >
-                                            Latest Result
+                                            {{ $finalQuizResult->resultLabel }}
                                         </p>
 
                                         <p
@@ -1726,7 +1722,7 @@
                                            text-white transition"
                                 >
 
-                                    {{ $failedFinalQuiz ? 'Retake Final Quiz' : 'Take Final Quiz' }}
+                                    {{ $failedFinalQuiz ? ($finalQuizResult->hasAttemptsLeft() ? 'Retake Final Quiz' : 'No Attempts Left') : 'Take Final Quiz' }}
 
                                     <svg
                                         class="h-4 w-4"

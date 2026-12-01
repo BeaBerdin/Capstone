@@ -380,7 +380,8 @@
 
                             <p class="mt-1 text-sm text-slate-500">
                                 Set the title, instructions,
-                                passing score, and time limit.
+                                passing score, time limit, questions per page,
+                                attempts, and grading.
                             </p>
 
                         </div>
@@ -529,6 +530,22 @@
 
                                 </div>
 
+                            </div>
+
+
+
+                            {{-- PAGES, ATTEMPTS AND GRADING (shared with the admin quiz form) --}}
+                            <div class="border-t border-slate-100 pt-6">
+                                <h3 class="text-base font-bold text-slate-900">Quiz Settings</h3>
+                                <p class="mt-1 text-sm text-slate-500">Questions per page, attempts and grading.</p>
+
+                                <div class="mt-5">
+                                    @include('quizzes.partials.settings-fields', [
+                                        'quiz' => $quiz,
+                                        'fieldClass' => 'pw-field h-12 px-4',
+                                        'disabled' => ! $quizCanBeModified,
+                                    ])
+                                </div>
                             </div>
 
 

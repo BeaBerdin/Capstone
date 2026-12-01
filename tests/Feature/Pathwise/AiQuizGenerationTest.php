@@ -325,6 +325,7 @@ test('generation of a new question returns a published quiz to draft and require
     $revision = $this->get(route('teacher.quiz.builder', $quiz->lesson_id))->assertOk()->viewData('quizRevision');
     $this->post(route('teacher.quiz.save', $quiz->lesson_id), [
         'revision' => $revision, 'intent' => 'publish', 'title' => $quiz->title, 'passing_score' => 75,
+        'grading_method' => 'highest',
         'questions' => $quiz->questions()->get()->keyBy('id')->map->only([
             'question', 'option_a', 'option_b', 'option_c', 'option_d', 'correct_answer', 'points',
         ])->all(),
@@ -541,6 +542,7 @@ function firstSavePayload(Illuminate\Testing\TestResponse $builder, array $overr
         'description' => 'Check what you learned.',
         'passing_score' => 70,
         'time_limit_minutes' => '',
+        'grading_method' => 'highest',
         'question_count' => 2,
         'difficulty' => 'beginner',
     ], $overrides);

@@ -11,6 +11,19 @@ class Quiz extends Model
 {
     use HasCourseAndOptionalLesson;
 
+    /**
+     * Hidden legacy grading: the latest attempt decides the grade. Every quiz
+     * created before grading methods existed keeps it until a teacher or
+     * administrator chooses Highest, Average or Lowest in a builder.
+     */
+    public const GRADING_LATEST = 'latest';
+
+    public const GRADING_HIGHEST = 'highest';
+
+    public const GRADING_AVERAGE = 'average';
+
+    public const GRADING_LOWEST = 'lowest';
+
     protected $fillable = [
         'course_id',
         'lesson_id',
@@ -18,8 +31,45 @@ class Quiz extends Model
         'description',
         'passing_score',
         'time_limit_minutes',
+        'questions_per_page',
+        'max_attempts',
+        'grading_method',
         'is_published',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'questions_per_page' => 'integer',
+            'max_attempts' => 'integer',
+        ];
+    }
+
+    /**
+     * The grading method in effect. Anything not recognised (including a
+     * missing value) is treated as the legacy latest-attempt grading.
+     */
+    public function gradingMethod(): string
+    {
+        $method = strtolower(trim((string) $this->grading_method));
+
+        return in_array($method, [self::GRADING_HIGHEST, self::GRADING_AVERAGE, self::GRADING_LOWEST], true)
+            ? $method
+            : self::GRADING_LATEST;
+    }
+
+    public function usesLegacyGrading(): bool
+    {
+        return $this->gradingMethod() === self::GRADING_LATEST;
+    }
+
+    /** The attempt limit, or null when attempts are unlimited. */
+    public function attemptLimit(): ?int
+    {
+        $limit = (int) $this->max_attempts;
+
+        return $limit > 0 ? $limit : null;
+    }
 
     /**
      * @return BelongsTo<Course, $this>
@@ -41,7 +91,7 @@ class Quiz extends Model
      * @return BelongsTo<Lesson, $this>
      */
     public function lesson(): BelongsTo
-   {
-    return $this->belongsTo(Lesson::class);
-   }
+    {
+        return $this->belongsTo(Lesson::class);
+    }
 }

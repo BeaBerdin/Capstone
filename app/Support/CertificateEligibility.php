@@ -8,7 +8,6 @@ use App\Models\Course;
 use App\Models\Enrollment;
 use App\Models\LessonProgress;
 use App\Models\Quiz;
-use App\Models\QuizResult;
 use App\Models\Submission;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -167,14 +166,8 @@ class CertificateEligibility
             return true;
         }
 
-        $latest = QuizResult::query()
-            ->where('student_id', $studentId)
-            ->where('quiz_id', $finalQuiz->id)
-            ->orderByDesc('completed_at')
-            ->orderByDesc('id')
-            ->first();
-
-        return $latest !== null && strtolower(trim((string) $latest->remarks)) === 'passed';
+        // The quiz's grading method decides (latest attempt for legacy quizzes).
+        return QuizGrading::passed($finalQuiz, $studentId);
     }
 
     public static function hasCourseAccess(Course $course, int $studentId): bool

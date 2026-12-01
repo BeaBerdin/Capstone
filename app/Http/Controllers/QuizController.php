@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Support\LessonNavigation;
+use App\Support\QuizGrade;
+use App\Support\QuizGrading;
+use App\Support\QuizSettings;
 use App\Support\CertificateEligibility;
 use App\Models\Certificate;
 use App\Models\Course;
@@ -16,9 +19,11 @@ use App\Services\GeminiQuizService;
 use App\Services\RecommendationService;
 use App\Support\AiAvailability;
 use App\Exceptions\AiResponseException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Throwable;
@@ -110,7 +115,7 @@ class QuizController extends Controller
                 'nullable',
                 'boolean',
             ],
-        ]);
+        ] + QuizSettings::rules(), QuizSettings::messages());
 
 
         $this->authorizeQuizDestination($request, $validated);
@@ -136,7 +141,7 @@ class QuizController extends Controller
 
             'is_published' =>
                 $request->boolean('is_published'),
-        ]);
+        ] + QuizSettings::values($validated));
 
 
         return redirect()
@@ -217,7 +222,7 @@ class QuizController extends Controller
                 'nullable',
                 'boolean',
             ],
-        ]);
+        ] + QuizSettings::rules(), QuizSettings::messages($quiz));
 
 
         $this->authorizeQuizDestination($request, $validated);
@@ -243,7 +248,7 @@ class QuizController extends Controller
 
             'is_published' =>
                 $request->boolean('is_published'),
-        ]);
+        ] + QuizSettings::values($validated));
 
 
         return redirect()
@@ -445,6 +450,7 @@ class QuizController extends Controller
             'description' => ['nullable', 'string'],
             'passing_score' => ['required', 'integer', 'min:1', 'max:100'],
             'time_limit_minutes' => ['nullable', 'integer', 'min:1', 'max:2147483647'],
+            ...QuizSettings::rules(),
             'questions' => ['sometimes', 'array'],
             'questions.*' => ['required', 'array:'.$questionFields],
             'new_question' => $hasNewQuestion ? ['required', 'array:'.$questionFields] : ['exclude'],
@@ -469,6 +475,9 @@ class QuizController extends Controller
             'new_question.correct_answer.required' => 'Choose the correct answer.',
             'new_question.points.required' => 'Enter the points for this question.',
         ] : [];
+        $messages += QuizSettings::messages(
+            Quiz::where('lesson_id', $lesson->id)->orderBy('id')->first()
+        );
 
         $validated = $request->validate($rules, $messages, $attributes);
         $intent = $validated['intent'] ?? 'save';
@@ -519,7 +528,7 @@ class QuizController extends Controller
                 'passing_score' => $validated['passing_score'],
                 'time_limit_minutes' => $validated['time_limit_minutes'] ?? null,
                 'is_published' => $published,
-            ]);
+            ] + QuizSettings::values($validated));
             $quiz->save();
 
             foreach ($existingQuestions as $question) {
@@ -1197,19 +1206,36 @@ class QuizController extends Controller
     {
         $quiz = $this->loadStudentQuiz($quiz, ['course', 'lesson', 'questions']);
 
+        // Opening or refreshing the quiz never uses an attempt; only a
+        // finalized submission does (finalizeAttempt).
+        $grade = QuizGrading::for($quiz, (int) auth()->id());
+        $attemptsUsed = $grade?->attemptsUsed ?? 0;
+        $attemptLimit = $quiz->attemptLimit();
+        $attemptsExhausted = $attemptLimit !== null && $attemptsUsed >= $attemptLimit;
 
-        /*
-         * Quiz time limit (Manuscript Table 13: time_limit_minutes).
-         * The start time is kept on the server, so refreshing the page
-         * does not reset the timer.
-         */
-        $deadline = $this->startOrResumeTimedAttempt(
-            $quiz
-        );
+        $secondsRemaining = null;
+        $attemptToken = null;
 
-        $secondsRemaining = $deadline !== null
-            ? max(0, $deadline - now()->getTimestamp())
-            : null;
+        if ($attemptsExhausted) {
+            // No new attempt may start, so no timer runs either.
+            $this->forgetTimedAttempt($quiz);
+        } else {
+            /*
+             * Quiz time limit (Manuscript Table 13: time_limit_minutes).
+             * The start time is kept on the server, so refreshing the page
+             * does not reset the timer.
+             */
+            $deadline = $this->startOrResumeTimedAttempt(
+                $quiz
+            );
+
+            $secondsRemaining = $deadline !== null
+                ? max(0, $deadline - now()->getTimestamp())
+                : null;
+
+            // Identifies this opened attempt, so submitting it twice counts once.
+            $attemptToken = Str::random(40);
+        }
 
 
         $lessonNav = LessonNavigation::build(
@@ -1221,7 +1247,16 @@ class QuizController extends Controller
 
         return view(
             'Student.take-quiz',
-            compact('quiz', 'secondsRemaining', 'lessonNav')
+            compact(
+                'quiz',
+                'secondsRemaining',
+                'lessonNav',
+                'grade',
+                'attemptsUsed',
+                'attemptLimit',
+                'attemptsExhausted',
+                'attemptToken'
+            )
         );
     }
 
@@ -1238,6 +1273,10 @@ class QuizController extends Controller
         Quiz $quiz
     ) {
         $quiz = $this->loadStudentQuiz($quiz, ['questions', 'lesson', 'course.category', 'course.lessons']);
+
+        $request->validate([
+            'attempt_token' => ['nullable', 'string', 'alpha_num', 'size:40'],
+        ]);
 
 
         if (
@@ -1300,40 +1339,40 @@ class QuizController extends Controller
                 : 'failed';
 
 
-        QuizResult::create([
-            'student_id' =>
-                auth()->id(),
-
-            'quiz_id' =>
-                $quiz->id,
-
-            'score' =>
-                $score,
-
-            'total_items' =>
-                $totalItems,
-
-            'percentage' =>
-                $percentage,
-
-            'remarks' =>
-                $remarks,
-
-            'attempt_number' =>
-                $this
-                    ->getNextAttemptNumber(
-                        $quiz
-                    ),
-
-            'completed_at' =>
-                now(),
-        ]);
+        $finalized = $this->finalizeAttempt(
+            $quiz,
+            [
+                'score' => $score,
+                'total_items' => $totalItems,
+                'percentage' => $percentage,
+                'remarks' => $remarks,
+            ],
+            $request->input('attempt_token')
+        );
 
 
         // This timed attempt is finished; the next visit starts a new one.
         $this->forgetTimedAttempt(
             $quiz
         );
+
+        if ($finalized === 'duplicate') {
+            return redirect()
+                ->route('student.learn.course', $quiz->course)
+                ->with('success', 'This quiz attempt was already submitted.');
+        }
+
+        if ($finalized === 'limit_reached') {
+            return redirect()
+                ->route('student.quiz.take', $quiz)
+                ->with('error', 'You have used all '.$quiz->attemptLimit().' attempts for this quiz, so this submission was not recorded.');
+        }
+
+
+        // Progress follows the effective grade (the quiz's grading method).
+        // For legacy "latest" quizzes this is exactly this attempt's result.
+        $grade = QuizGrading::for($quiz, (int) auth()->id());
+        $remarks = $grade?->passed() ? 'passed' : 'failed';
 
 
         app(
@@ -1381,7 +1420,106 @@ class QuizController extends Controller
                 $percentage
                 .
                 '%.'
+                .
+                $this->gradeSummary($grade)
             );
+    }
+
+    /**
+     * Extra wording after a submission: the effective grade when the quiz
+     * is not graded by the latest attempt, and the attempts left when the
+     * quiz has a limit. Empty for legacy unlimited quizzes.
+     */
+    private function gradeSummary(?QuizGrade $grade): string
+    {
+        if (! $grade) {
+            return '';
+        }
+
+        $summary = '';
+
+        if ($grade->method !== Quiz::GRADING_LATEST) {
+            $summary .= ' Your quiz grade ('.strtolower($grade->scoreLabel).') is '
+                .rtrim(rtrim(number_format($grade->percentage, 2, '.', ''), '0'), '.').'%.';
+        }
+
+        if ($grade->attemptsLeft() !== null) {
+            $summary .= ' Attempts left: '.$grade->attemptsLeft().' of '.$grade->maxAttempts.'.';
+        }
+
+        return $summary;
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | FINALIZE ONE ATTEMPT
+    |--------------------------------------------------------------------------
+    |
+    | The only place a quiz attempt is counted. An attempt counts when it is
+    | finalized and saved as a quiz_results row; opening or refreshing the
+    | quiz never counts.
+    |
+    | Inside one transaction the student's enrollment row and their existing
+    | results for this quiz are locked, so two tabs or simultaneous requests
+    | are finalized one after the other: the second one sees the first one's
+    | row and is refused when the limit is reached. The attempt token (one
+    | per opened quiz page) makes a repeated submission of the same attempt
+    | count once; the unique index on (attempt_token, student_id, quiz_id)
+    | backs this up at the database level.
+    |
+    | Future timeout setting (not implemented yet): when the timer expires,
+    | "submit the answers given" and "assign zero" must both call this same
+    | method with the attempt's token: the first with the graded answers, the
+    | second with a zero score. Either way the attempt counts exactly once
+    | and the limit is enforced here. Until then an over-time submission is
+    | rejected before this method runs, so it is not saved and not counted.
+    */
+
+    /**
+     * @param  array{score: int, total_items: int, percentage: float|int, remarks: string}  $outcome
+     * @return 'recorded'|'duplicate'|'limit_reached'
+     */
+    private function finalizeAttempt(Quiz $quiz, array $outcome, ?string $attemptToken): string
+    {
+        $studentId = (int) auth()->id();
+        $attemptToken = filled($attemptToken) ? $attemptToken : null;
+
+        try {
+            return DB::transaction(function () use ($quiz, $outcome, $attemptToken, $studentId): string {
+                // Serializes this student's finalizations for the course.
+                Enrollment::where('student_id', $studentId)
+                    ->where('course_id', $quiz->course_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                $attempts = QuizResult::where('student_id', $studentId)
+                    ->where('quiz_id', $quiz->id)
+                    ->lockForUpdate()
+                    ->get(['id', 'attempt_token']);
+
+                if ($attemptToken !== null && $attempts->contains('attempt_token', $attemptToken)) {
+                    return 'duplicate';
+                }
+
+                $limit = Quiz::whereKey($quiz->id)->value('max_attempts');
+                if ((int) $limit > 0 && $attempts->count() >= (int) $limit) {
+                    return 'limit_reached';
+                }
+
+                QuizResult::create($outcome + [
+                    'student_id' => $studentId,
+                    'quiz_id' => $quiz->id,
+                    'attempt_number' => $attempts->count() + 1,
+                    'attempt_token' => $attemptToken,
+                    'completed_at' => now(),
+                ]);
+
+                return 'recorded';
+            }, 3);
+        } catch (UniqueConstraintViolationException) {
+            // The same attempt was finalized by a request running alongside.
+            return 'duplicate';
+        }
     }
 
 
@@ -1493,23 +1631,6 @@ class QuizController extends Controller
             $this->timedAttemptKey($quiz)
         );
     }
-
-    private function getNextAttemptNumber(
-        Quiz $quiz
-    ): int {
-        return QuizResult::where(
-                'student_id',
-                auth()->id()
-            )
-            ->where(
-                'quiz_id',
-                $quiz->id
-            )
-            ->count()
-            + 1;
-    }
-
-
 
     private function markCourseAsActiveAfterFailedQuiz(
         Quiz $quiz
@@ -1677,7 +1798,8 @@ class QuizController extends Controller
          * Match the student learning page: a course may have one optional
          * standalone/final quiz (a published quiz with no lesson_id).
          * The course is complete only when all lessons are complete and the
-         * latest final-quiz attempt is passed, when such a quiz exists.
+         * final quiz's effective grade (its grading method; the latest
+         * attempt for legacy quizzes) is a pass, when such a quiz exists.
          */
         $finalQuiz = Quiz::where(
                 'course_id',
@@ -1697,36 +1819,7 @@ class QuizController extends Controller
 
 
         if ($finalQuiz) {
-            $latestFinalQuizResult =
-                QuizResult::where(
-                    'student_id',
-                    $studentId
-                )
-                    ->where(
-                        'quiz_id',
-                        $finalQuiz->id
-                    )
-                    ->orderByDesc(
-                        'completed_at'
-                    )
-                    ->orderByDesc(
-                        'id'
-                    )
-                    ->first();
-
-
-            $passedFinalQuiz =
-                $latestFinalQuizResult
-                &&
-                strtolower(
-                    (string) (
-                        $latestFinalQuizResult->remarks
-                        ??
-                        ''
-                    )
-                )
-                ===
-                'passed';
+            $passedFinalQuiz = QuizGrading::passed($finalQuiz, (int) $studentId);
         }
 
 

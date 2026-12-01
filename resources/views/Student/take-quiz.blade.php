@@ -17,6 +17,28 @@
     $secondsRemaining = $secondsRemaining ?? null;
     $hasTimeLimit = $secondsRemaining !== null;
     $questionCount = $quiz->questions->count();
+
+    // Attempts (QuizController@take). Opening this page never uses one.
+    $grade = $grade ?? null;
+    $attemptsUsed = $attemptsUsed ?? 0;
+    $attemptLimit = $attemptLimit ?? null;
+    $attemptsExhausted = $attemptsExhausted ?? false;
+    $attemptToken = $attemptToken ?? null;
+
+    // Questions per page: null = all on one page (unchanged for existing
+    // quizzes). chunk() keeps each question's position for its number.
+    $perPage = (int) $quiz->questions_per_page;
+    $questionPages = $perPage > 0
+        ? $quiz->questions->values()->chunk($perPage)
+        : collect([$quiz->questions->values()]);
+    $pageCount = $questionPages->count();
+
+    $gradingNote = match ($quiz->gradingMethod()) {
+        \App\Models\Quiz::GRADING_HIGHEST => 'Your grade is your highest score across your submitted attempts.',
+        \App\Models\Quiz::GRADING_AVERAGE => 'Your grade is the average of your scores across your submitted attempts.',
+        \App\Models\Quiz::GRADING_LOWEST => 'Your grade is your lowest score across your submitted attempts.',
+        default => null,
+    };
 @endphp
 
 <div class="sad-page min-h-screen">
@@ -65,10 +87,35 @@
         <div class="sad-card p-4">
             <p class="text-xs font-semibold text-slate-500">Time limit</p>
             <p class="mt-1 text-xl font-bold text-slate-900">
-                {{ $hasTimeLimit ? $quiz->time_limit_minutes . ' min' : 'None' }}
+                {{ $quiz->time_limit_minutes ? $quiz->time_limit_minutes . ' min' : 'None' }}
             </p>
         </div>
     </div>
+
+    {{-- ATTEMPTS (only for a quiz with a limit) and GRADING METHOD --}}
+    @if($attemptLimit !== null || $gradingNote)
+        <div class="sad-card space-y-1.5 p-4" data-test="quiz-attempts">
+            @if($attemptLimit !== null)
+                @if($attemptsExhausted)
+                    <p class="text-sm font-semibold text-slate-900">
+                        Attempts used: {{ $attemptsUsed }} of {{ $attemptLimit }}
+                    </p>
+                @else
+                    <p class="text-sm font-semibold text-slate-900">
+                        Attempt {{ $attemptsUsed + 1 }} of {{ $attemptLimit }}
+                    </p>
+                    <p class="text-xs text-slate-500">
+                        {{ $attemptsUsed }} used, {{ $attemptLimit - $attemptsUsed }} remaining including this one.
+                        Opening or refreshing this page does not use an attempt; submitting does.
+                    </p>
+                @endif
+            @endif
+
+            @if($gradingNote)
+                <p class="text-xs text-slate-500">{{ $gradingNote }}</p>
+            @endif
+        </div>
+    @endif
 
     {{-- COUNTDOWN (stays visible while scrolling) --}}
     @if($hasTimeLimit)
@@ -88,7 +135,26 @@
     @endif
 
     {{-- QUESTIONS --}}
-    @if($questionCount === 0)
+    @if($attemptsExhausted)
+
+        {{-- No attempts left: no form, no timer. --}}
+        <div class="sad-card space-y-2 p-6" role="status" data-test="quiz-no-attempts">
+            <p class="text-base font-bold text-slate-900">No attempts left</p>
+            <p class="text-sm text-slate-600">
+                You have used all {{ $attemptLimit }} {{ \Illuminate\Support\Str::plural('attempt', $attemptLimit) }} for this quiz, so you cannot take it again.
+            </p>
+            @if($grade)
+                <p class="text-sm text-slate-600">
+                    Your quiz grade ({{ strtolower($grade->scoreLabel) }}):
+                    <span class="font-semibold {{ $grade->passed() ? 'text-emerald-700' : 'text-rose-700' }}">
+                        {{ number_format($grade->percentage, 1) }}% — {{ $grade->passed() ? 'Passed' : 'Not passed' }}
+                    </span>
+                </p>
+            @endif
+            <p class="text-xs text-slate-500">Contact your teacher if you think you need another attempt.</p>
+        </div>
+
+    @elseif($questionCount === 0)
 
         <div class="sad-card p-6 text-center text-sm text-slate-500">
             This quiz has no questions yet.
@@ -103,15 +169,26 @@
             class="space-y-4"
         >
             @csrf
+            @if($attemptToken)
+                <input type="hidden" name="attempt_token" value="{{ $attemptToken }}">
+            @endif
 
-            @foreach($quiz->questions as $question)
+            {{--
+                One form for every page: moving between pages only shows and
+                hides groups, so answers on other pages stay in the form and
+                are all submitted (including by the timer). Without
+                JavaScript every page stays visible.
+            --}}
+            @foreach($questionPages as $pageQuestions)
+            <div class="space-y-4" data-quiz-page="{{ $loop->iteration }}">
+            @foreach($pageQuestions as $questionIndex => $question)
 
                 <fieldset class="sad-card p-5 sm:p-6">
 
-                    <legend class="sr-only">Question {{ $loop->iteration }}</legend>
+                    <legend class="sr-only">Question {{ $questionIndex + 1 }}</legend>
 
                     <p class="flex gap-3 font-semibold text-slate-900">
-                        <span class="sad-section-icon shrink-0 text-xs" aria-hidden="true">{{ $loop->iteration }}</span>
+                        <span class="sad-section-icon shrink-0 text-xs" aria-hidden="true">{{ $questionIndex + 1 }}</span>
                         <span class="pt-1">{{ $question->question }}</span>
                     </p>
 
@@ -145,6 +222,25 @@
                 </fieldset>
 
             @endforeach
+            </div>
+            @endforeach
+
+            @if($pageCount > 1)
+                {{-- Shown by the script below; hidden without JavaScript. --}}
+                <div class="sad-card flex items-center justify-between gap-3 px-5 py-4 sm:px-6" data-quiz-pager hidden>
+                    <button type="button" class="sad-btn sad-btn-light border border-slate-200 disabled:cursor-not-allowed disabled:opacity-50" data-quiz-prev>
+                        Previous
+                    </button>
+
+                    <span class="text-sm font-semibold text-slate-600" data-quiz-page-indicator aria-live="polite">
+                        Page 1 of {{ $pageCount }}
+                    </span>
+
+                    <button type="button" class="sad-btn sad-btn-primary disabled:cursor-not-allowed disabled:opacity-50" data-quiz-next>
+                        Next
+                    </button>
+                </div>
+            @endif
 
             <div class="sad-card flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:px-6">
                 <button
@@ -182,6 +278,40 @@
 
         if (!form) {
             return;
+        }
+
+        // Questions per page: show one page at a time. Every page stays in
+        // the same form, so answers are kept and all of them are submitted.
+        const pages = Array.from(form.querySelectorAll('[data-quiz-page]'));
+        const pager = form.querySelector('[data-quiz-pager]');
+
+        if (pager && pages.length > 1) {
+            const prev = pager.querySelector('[data-quiz-prev]');
+            const next = pager.querySelector('[data-quiz-next]');
+            const indicator = pager.querySelector('[data-quiz-page-indicator]');
+            let current = 0;
+
+            function showPage(index, scroll) {
+                current = Math.max(0, Math.min(pages.length - 1, index));
+
+                pages.forEach(function (page, position) {
+                    page.hidden = position !== current;
+                });
+
+                indicator.textContent = 'Page ' + (current + 1) + ' of ' + pages.length;
+                prev.disabled = current === 0;
+                next.disabled = current === pages.length - 1;
+
+                if (scroll) {
+                    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+            }
+
+            prev.addEventListener('click', function () { showPage(current - 1, true); });
+            next.addEventListener('click', function () { showPage(current + 1, true); });
+
+            pager.hidden = false;
+            showPage(0, false);
         }
 
         let submitting = false;
