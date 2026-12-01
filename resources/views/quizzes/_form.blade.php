@@ -70,7 +70,7 @@
     </div>
 
     <label class="flex cursor-pointer items-start gap-3 rounded-2xl border border-violet-100 bg-violet-50/50 px-4 py-3">
-        <input type="checkbox" name="is_published"
+        <input type="checkbox" name="is_published" value="1"
                class="mt-1 rounded border-slate-300 text-violet-600 focus:ring-violet-500"
                @checked(old('is_published', $quiz?->is_published ?? true))>
         <span>

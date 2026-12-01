@@ -158,3 +158,51 @@ def test_teacher_grants_extra_attempt_with_pathwise_modal(driver, wait):
     row = driver.find_element(By.CSS_SELECTOR, f'[data-test="quiz-attempts-row"][data-quiz-id="{quiz}"]')
     assert "Includes 1 extra attempt granted" in row.text
     assert not row.find_elements(By.CSS_SELECTOR, '[data-test="grant-extra-attempt"]')
+
+
+def _admin_quiz_form(driver, wait, title, published, time_limit):
+    from selenium.webdriver.support.ui import Select
+    from conftest import choose_quiz_settings
+
+    Select(driver.find_element(By.NAME, "course_id")).select_by_value(str(fixture("courses", "b")))
+    for name, value in (("title", title), ("passing_score", "75"), ("time_limit_minutes", time_limit)):
+        field = driver.find_element(By.NAME, name)
+        field.clear()
+        if value:
+            field.send_keys(value)
+    choose_quiz_settings(driver)
+    box = driver.find_element(By.CSS_SELECTOR, "input[type=checkbox][name=is_published]")
+    if box.is_selected() != published:
+        driver.execute_script("arguments[0].click();", box)
+    box.find_element(By.XPATH, "ancestor::form").submit()
+
+
+def test_admin_quiz_form_published_checkbox_saves(driver, wait):
+    """Regression (Dec 2026, production): saving the Admin/Super Admin quiz
+    form with "Published" checked failed with "The is published field must
+    be true or false." because the checkbox sent "on"."""
+    login(driver, wait, "edp")
+    cases = [("Checkbox Quiz A", True, "15", "Published"), ("Checkbox Quiz B", False, "", "Draft"),
+             ("Checkbox Quiz C", True, "", "Published"), ("Checkbox Quiz D", False, "20", "Draft")]
+    for title, published, limit, _ in cases:
+        driver.get(url("/quizzes/create"))
+        _admin_quiz_form(driver, wait, title, published, limit)
+        wait.until(lambda d: "Quiz created successfully." in d.find_element(By.TAG_NAME, "body").text
+                   or "must be true or false" in d.find_element(By.TAG_NAME, "body").text)
+        body = driver.find_element(By.TAG_NAME, "body").text
+        assert "must be true or false" not in body, f"create {title}: {body[:300]}"
+
+    # Edit: flip each one and save again.
+    for title, published, limit, _ in cases:
+        driver.get(url("/quizzes"))
+        card = wait.until(lambda d: d.find_element(By.XPATH, f"//div[contains(@class, 'quiz-card')][.//*[normalize-space(text())='{title}']]"))
+        assert card.get_attribute("data-status") == ("published" if published else "draft"), f"{title} list status"
+        link = card.find_element(By.CSS_SELECTOR, "a[href*='/edit']")
+        driver.get(link.get_attribute("href"))
+        box = wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, "input[type=checkbox][name=is_published]")))
+        assert box.is_selected() == published, f"{title} stored state"
+        driver.execute_script("arguments[0].click();", box)
+        box.find_element(By.XPATH, "ancestor::form").submit()
+        wait.until(lambda d: "Quiz updated successfully." in d.find_element(By.TAG_NAME, "body").text
+                   or "must be true or false" in d.find_element(By.TAG_NAME, "body").text)
+        assert "must be true or false" not in driver.find_element(By.TAG_NAME, "body").text, f"edit {title}"

@@ -77,6 +77,10 @@ class QuizController extends Controller
 
     public function store(Request $request)
     {
+        // A checkbox sends "on" when it has no value (an older cached form);
+        // read it as a boolean so "Published" never fails validation.
+        $this->normalizePublishedCheckbox($request);
+
         $validated = $request->validate([
             'course_id' => [
                 'required',
@@ -184,6 +188,10 @@ class QuizController extends Controller
     ) {
         abort_unless(Quiz::manageableBy($request->user())->whereKey($quiz)->exists(), 403);
 
+        // A checkbox sends "on" when it has no value (an older cached form);
+        // read it as a boolean so "Published" never fails validation.
+        $this->normalizePublishedCheckbox($request);
+
         $validated = $request->validate([
             'course_id' => [
                 'required',
@@ -284,6 +292,14 @@ class QuizController extends Controller
                 'success',
                 'Quiz deleted successfully.'
             );
+    }
+
+    /** Admin quiz form: a checked "Published" box counts as true, whatever its value. */
+    private function normalizePublishedCheckbox(Request $request): void
+    {
+        if ($request->has('is_published') && is_scalar($request->input('is_published'))) {
+            $request->merge(['is_published' => $request->boolean('is_published')]);
+        }
     }
 
     private function authorizeQuizDestination(Request $request, array $validated): void
