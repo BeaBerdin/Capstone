@@ -284,16 +284,9 @@
                 </div>
             @endif
 
-            <div class="sad-card flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:px-6">
-                <button
-                    id="quizSubmitButton"
-                    type="submit"
-                    class="sad-btn sad-btn-primary disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                    Submit Quiz
-                </button>
-
-                {{-- The lesson navigation below has the course link. --}}
+            {{-- "Submit Quiz" on the right; "Back to course" (only when there is no
+                 lesson navigation below) on the left. Phones: Submit on top. --}}
+            <div class="sad-card flex flex-col-reverse gap-3 px-5 py-4 sm:flex-row sm:items-center sm:px-6 {{ empty($lessonNav) ? 'sm:justify-between' : 'sm:justify-end' }}" data-test="quiz-submit-bar">
                 @empty($lessonNav)
                     <a
                         href="{{ route('student.learn.course', $quiz->course) }}"
@@ -302,6 +295,14 @@
                         Back to course
                     </a>
                 @endempty
+
+                <button
+                    id="quizSubmitButton"
+                    type="submit"
+                    class="sad-btn sad-btn-primary disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                    Submit Quiz
+                </button>
             </div>
         </form>
 

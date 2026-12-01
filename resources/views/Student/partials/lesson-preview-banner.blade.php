@@ -40,7 +40,7 @@
             @elseif($pendingTransaction)
                 <a
                     href="{{ route('student.transactions.show', $pendingTransaction) }}"
-                    class="inline-flex h-11 w-full items-center justify-center rounded-xl bg-orange-500 text-sm font-semibold text-white transition hover:bg-orange-600"
+                    class="inline-flex h-11 w-full items-center justify-center rounded-xl bg-violet-600 text-sm font-semibold text-white transition hover:bg-violet-700"
                 >
                     View Transaction
                 </a>

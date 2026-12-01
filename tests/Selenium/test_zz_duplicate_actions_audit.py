@@ -74,6 +74,10 @@ def _seed():
                 " VALUES (?, ?, 'TXN-AUDIT-0001', 499, 'GCash QR', 'pending', ?, ?)",
                 (users["stu_grant"]["id"], fixture("courses", "a"), now, now))
     transaction = cur.lastrowid
+    # stu_outsider waits for a payment on course P: its preview lesson shows "View Transaction".
+    cur.execute("INSERT INTO transactions (student_id, course_id, transaction_no, amount, payment_method, status, created_at, updated_at)"
+                " VALUES (?, ?, 'TXN-AUDIT-0002', 499, 'GCash QR', 'pending', ?, ?)",
+                (users["stu_outsider"]["id"], fixture("courses", "p"), now, now))
     # stu_cert_ok finished lesson 1 of course F, so the activity (lesson 2) opens.
     lesson = cur.execute("SELECT id FROM lessons WHERE course_id = ? AND lesson_order = 1", (fixture("courses", "f"),)).fetchone()[0]
     cur.execute("INSERT INTO lesson_progress (student_id, lesson_id, status, started_at, completed_at, created_at, updated_at)"
@@ -110,6 +114,7 @@ def _pages(certificate, transaction):
         ],
         "stu_outsider": [
             ("standalone assignment", f"/student/assignments/{F('assignments', 'a')}"),
+            ("preview lesson, payment pending", f"/courses/{F('courses', 'p')}/preview/{F('lessons', 'p1')}"),
         ],
         "teacher": [
             ("quiz builder", f"/teacher/lessons/{F('lessons', 'b1')}/quiz"),
@@ -179,6 +184,15 @@ def test_no_page_shows_the_same_action_twice(driver, wait):
                 slug = re.sub(r"[^a-z0-9]+", "-", f"{role or 'public'}-{name}-{width}".lower()).strip("-")
                 driver.set_window_size(width, max(height, min(6000, driver.execute_script("return document.body.scrollHeight"))))
                 driver.save_screenshot(str(OUT / f"{slug}.png"))
+                # The app scrolls inside its main panel: also capture the bottom of the page
+                # (lesson navigation, submit bars) at the real window size.
+                driver.set_window_size(width, height)
+                driver.execute_script(
+                    "window.scrollTo(0, document.body.scrollHeight);"
+                    "document.querySelectorAll('*').forEach(e => { if (e.scrollHeight > e.clientHeight + 4"
+                    " && /(auto|scroll)/.test(getComputedStyle(e).overflowY)) e.scrollTop = e.scrollHeight; });")
+                time.sleep(0.3)
+                driver.save_screenshot(str(OUT / f"{slug}-bottom.png"))
                 entry = {"role": role or "public", "page": name, "path": path, "width": width, "status": status,
                          "title": driver.title, "duplicates": dupes, "screenshot": f"{slug}.png"}
                 report.append(entry)
